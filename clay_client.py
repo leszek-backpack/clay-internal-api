@@ -17,6 +17,8 @@ import time
 import requests
 from typing import Any
 
+import clay_costs
+
 BASE = "https://api.clay.com/v3"
 
 HEADERS = {
@@ -213,6 +215,53 @@ class ClayClient:
 
         raise TimeoutError(f"Export job {job_id} did not finish within {timeout}s")
 
+    def export_tables(self, table_ids: list[str], out_dir: str = "./exports",
+                      view_ids: dict[str, str] = None) -> dict:
+        """
+        Export multiple tables to CSV and download each one to disk.
+
+        A thin loop over export_csv() — no workspace/folder auto-discovery,
+        you pass the exact table_ids you want. export_csv() only returns a
+        signed S3 URL; this actually downloads it to
+        {out_dir}/{table_name}.csv (falls back to the table_id if the name
+        can't be read or isn't filesystem-safe).
+
+        view_ids: optional {table_id: view_id} map to export a filtered view
+        instead of the whole table for specific tables.
+
+        Returns {table_id: "ok (N bytes)"} on success or
+        {table_id: "error: <message>"} on failure — always continues to the
+        next table rather than aborting the whole batch on one failure.
+        """
+        view_ids = view_ids or {}
+        os.makedirs(out_dir, exist_ok=True)
+        results = {}
+
+        for table_id in table_ids:
+            try:
+                name = table_id
+                try:
+                    name = self.get_table(table_id)["table"].get("name", table_id)
+                except Exception:
+                    pass
+                safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", name).strip() or table_id
+
+                url = self.export_csv(table_id, view_id=view_ids.get(table_id))
+                r = self.session.get(url)
+                r.raise_for_status()
+
+                path = os.path.join(out_dir, f"{safe_name}.csv")
+                with open(path, "wb") as f:
+                    f.write(r.content)
+
+                print(f"[clay] wrote {path} ({len(r.content)} bytes)")
+                results[table_id] = f"ok ({len(r.content)} bytes) -> {path}"
+            except Exception as e:
+                print(f"[clay] export_tables: {table_id} failed — {e}")
+                results[table_id] = f"error: {e}"
+
+        return results
+
     def fetch_all_records_full(self, table_id: str, view_id: str,
                                field_id: str, workers: int = 20) -> list[dict]:
         """
@@ -247,6 +296,117 @@ class ClayClient:
 
         print(f"[clay] done — {len(results)} records fetched")
         return results
+
+    # ── Costs ────────────────────────────────────────────────────────────────
+
+    def _action_column_meta(self, table_id: str, field_ids: list[str] = None) -> list[dict]:
+        """
+        Build column_meta for clay_costs.aggregate() from the table's live
+        field definitions — one entry per action column, with its actionKey
+        and configured useCase/model read from inputsBinding.
+        """
+        table = self.get_table(table_id)["table"]
+        fields = table.get("fields", [])
+        if field_ids:
+            fields = [f for f in fields if f.get("id") in field_ids]
+        else:
+            fields = [f for f in fields if f.get("type") == "action"]
+
+        meta = []
+        for f in fields:
+            settings = f.get("typeSettings", {}) or {}
+            bound = {}
+            for b in settings.get("inputsBinding", []) or []:
+                name, text = b.get("name"), b.get("formulaText")
+                if name and isinstance(text, str):
+                    bound[name] = text.strip('"')
+            meta.append({
+                "field_id": f.get("id"),
+                "field_name": f.get("name"),
+                "action_key": settings.get("actionKey"),
+                "action_use_case": bound.get("useCase"),
+                "model_configured": bound.get("model"),
+            })
+        return meta
+
+    def get_cell_costs(self, table_id: str, view_id: str = None,
+                       field_ids: list[str] = None, workers: int = 20) -> list[dict]:
+        """
+        Fetch every record in a view and extract cost/telemetry fields from
+        every action-column cell — same field semantics as the claylens/
+        browser extension (clay_costs.extract_cost_fields).
+
+        If field_ids is omitted, auto-detects all action-type columns from
+        the live table schema. Returns a flat list of extract_cost_fields()
+        dicts, each augmented with record_id + field_id, ready for
+        clay_costs.aggregate().
+        """
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        table = self.get_table(table_id)["table"]
+        view_id = view_id or table.get("firstViewId")
+        meta = self._action_column_meta(table_id, field_ids)
+        meta_by_id = {m["field_id"]: m for m in meta}
+
+        record_ids = self.get_record_ids(table_id, view_id)
+        print(f"[clay] costs: fetching {len(record_ids)} records x {len(meta)} action columns ({workers} workers)...")
+
+        def fetch_one(rec_id):
+            r = self.session.get(f"https://api.clay.com/v3/tables/{table_id}/records/{rec_id}")
+            r.raise_for_status()
+            cells = r.json().get("cells", {})
+            out = []
+            for field_id, m in meta_by_id.items():
+                extracted = clay_costs.extract_cost_fields(
+                    cells.get(field_id), field_type="action", action_key=m["action_key"])
+                extracted["record_id"] = rec_id
+                extracted["field_id"] = field_id
+                out.append(extracted)
+            return out
+
+        results = []
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futures = {ex.submit(fetch_one, rid): rid for rid in record_ids}
+            for f in as_completed(futures):
+                results.extend(f.result())
+
+        print(f"[clay] costs: done — {len(results)} cells across {len(record_ids)} records")
+        return results
+
+    def print_cost_report(self, table_id: str, view_id: str = None, top_n: int = 10) -> dict:
+        """
+        Fetch, aggregate, and print a terminal cost report for a table:
+        total $ spend, total Clay credits, cost by column, top-N most
+        expensive rows. Returns the raw clay_costs.aggregate() summary dict.
+
+        Some Clay credit costs in clay_costs.PROVIDER_COSTS are best-guess
+        (source: "guess") — verify per-action $ in Clay's UI before citing
+        these numbers to a client.
+        """
+        cells = self.get_cell_costs(table_id, view_id)
+        meta = self._action_column_meta(table_id)
+        summary = clay_costs.aggregate(cells, meta)
+        t = summary["totals"]
+
+        print(f"\n--- Cost report: {table_id} ---")
+        print(f"  Total spend:      ${t['total_cost_usd']:.4f}  ({t['total_credits']:.2f} Clay credits)")
+        print(f"  Net (post-refund): ${t['net_cost_usd']:.4f}")
+        print(f"  Rows analyzed:    {t['unique_rows']}  ({t['success_rows']} with at least one success)")
+        if t["cost_per_success_row"] is not None:
+            print(f"  Cost / success row: ${t['cost_per_success_row']:.4f}")
+        if t["uncosted_cells"]:
+            print(f"  ⚠ {t['uncosted_cells']} uncosted cells (ran, but no cost data and no known actionKey price)")
+
+        print(f"\n  By column (top {top_n} by spend):")
+        for c in summary["by_column"][:top_n]:
+            print(f"    {c['field_name']:<40} ${c['total_cost_usd']:.4f}  "
+                  f"({c['runs']} runs, {c['share_pct']:.1f}% of spend, model={c['model']})")
+
+        print(f"\n  Top {top_n} most expensive rows:")
+        for row in summary["top_rows"][:top_n]:
+            print(f"    {row['record_id']}: ${row['total_cost_usd']:.4f}")
+
+        return summary
 
     # ── Records ───────────────────────────────────────────────────────────────
 

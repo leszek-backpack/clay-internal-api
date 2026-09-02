@@ -8,11 +8,14 @@ AI-powered Clay automation toolkit. Named after a dog.
 
 ## What is Rex
 
-Rex gives [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (or any AI coding agent) direct access to Clay's internal API. Three components:
+Rex gives [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (or any AI coding agent) direct access to Clay's internal API. Components:
 
-- **`clay_client.py`** — Python SDK for Clay's internal REST API. Create tables, add columns, run enrichments, export/import schemas.
+- **`clay_client.py`** — Python SDK for Clay's internal REST API. Create tables, add columns, run enrichments, export/import schemas, calculate real cost, bulk-export.
+- **`clay_costs.py`** — per-cell cost/telemetry extraction and aggregation. What `print_cost_report()` runs on.
 - **`clay_browser.py`** — Playwright daemon that captures `api.clay.com` traffic in real time. Use it to discover input parameter names for undocumented action types.
 - **`action-registry.md`** — Reference catalog of known Clay actions with exact keys, package IDs, inputs, outputs, and gotchas.
+- **`claylens/`** — companion Chrome extension: the same cost math as `clay_costs.py`, live in the browser with charts instead of a terminal report. See [claylens/README.md](claylens/README.md).
+- **`skills/`** — SKILL.md files teaching an AI agent when/how to use Rex's cost-calculation and export capabilities.
 
 Authentication uses your browser session cookie — no API keys needed.
 
@@ -22,10 +25,13 @@ Authentication uses your browser session cookie — no API keys needed.
 
 | File | What it is |
 |------|-----------|
-| `clay_client.py` | Python client wrapping Clay's internal API (~750 lines) |
-| `clay_browser.py` | Playwright browser daemon for API traffic capture (~600 lines) |
+| `clay_client.py` | Python client wrapping Clay's internal API |
+| `clay_costs.py` | Per-cell cost extraction + aggregation (provider-cost table, credit lookup) |
+| `clay_browser.py` | Playwright browser daemon for API traffic capture |
 | `action-registry.md` | Catalog of known Clay actions — keys, inputs, outputs, gotchas |
 | `clay-api-reference.md` | Comprehensive API reference — endpoints, column schemas, action types |
+| `claylens/` | Companion Chrome extension — live cost-analytics dashboard for a Clay table |
+| `skills/` | SKILL.md files for `calculate-costs` and `export-tables` |
 | `COOKIE_SETUP.md` | Step-by-step guide to extract your session cookie from Chrome |
 | `clay-session.json.example` | Template for the session file |
 | `requirements.txt` | Python dependencies |
@@ -132,6 +138,29 @@ new_table_id, new_view_id = clay.import_schema(schema, "Cloned Table")
 - `clay.generate_formula(table_id, "natural language description")` — AI formula generation
 - `clay.search_enrichments("keyword")` — discover available actions
 - `clay.list_auth_accounts()` — list connected integrations
+
+### Cost calculation
+
+Real per-cell $ spend and Clay-credit usage, read from the same fields Clay's
+own billing uses — not an estimate. See [skills/calculate-costs](skills/calculate-costs/SKILL.md).
+
+```python
+summary = clay.print_cost_report(table_id)
+# prints: total spend, credits, cost by column, top-10 most expensive rows
+# summary["totals"]["total_cost_usd"], summary["by_column"], summary["top_rows"]
+```
+
+For the live, in-browser version of the same cost math, see [claylens/](claylens/README.md).
+
+### Bulk export
+
+Export multiple tables to CSV and download them to disk in one call. See
+[skills/export-tables](skills/export-tables/SKILL.md).
+
+```python
+results = clay.export_tables(["t_abc123", "t_def456"], out_dir="./exports")
+# {table_id: "ok (N bytes) -> path"} or {table_id: "error: ..."} per table
+```
 
 ---
 
