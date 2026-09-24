@@ -1,16 +1,16 @@
 /**
- * lib/clay-api.js — Single source of truth for all api.clay.com/v3 traffic.
+ * lib/clay-api.js: Single source of truth for all api.clay.com/v3 traffic.
  *
- * Wave 2E (Agent E). All other modules import from here — never call fetch on
- * the Clay API directly.
+ * All other modules import from here; never call fetch on the Clay API
+ * directly.
  *
  * Public surface:
  *   API_BASE                                       constant base URL
  *   clayApi(path, options)                         low-level fetch helper
  *   getTable(tableId)                              GET /tables/{id}
  *   getRecordIds(tableId, viewId)                  GET /tables/{id}/views/{viewId}/records/ids
- *   bulkFetchRecords(tableId, recordIds, fields?)  POST /tables/{id}/bulk-fetch-records (NO cost data — slim shape)
- *   fetchRecord(tableId, recordId, fields?)        GET /tables/{id}/records/{rid} (FULL externalContent — use for cost)
+ *   bulkFetchRecords(tableId, recordIds, fields?)  POST /tables/{id}/bulk-fetch-records (NO cost data; slim shape)
+ *   fetchRecord(tableId, recordId, fields?)        GET /tables/{id}/records/{rid} (FULL externalContent; use for cost)
  *   fetchRecordsParallel(tId, recordIds, fids, o)  bounded-concurrency fan-out of fetchRecord
  *   createField(tableId, viewId, fieldConfig)      POST /tables/{id}/fields
  *   createSource(workspaceId, tableId, sourceCfg)  POST /sources
@@ -20,13 +20,13 @@
  *   loadExtraction(workspaceId, tableId)           IndexedDB read (null if >1h)
  *   clearExtraction(workspaceId, tableId)          IndexedDB delete
  *
- * Conventions (per AGENTS.md):
+ * Conventions:
  *   - ES module, no top-level side effects
  *   - Console logs prefixed with [claylens:clay-api]
  *   - Throws Error on non-2xx; 401 sets err.code='SESSION_EXPIRED'
  *   - Strips heavy hiddenValue.messages before caching to IDB (saves ~80%)
  *
- * Reference: Integrations/Clay/client.py:62-302 (proven Clay API patterns).
+ * Reference: clay_client.py (proven Clay API patterns).
  */
 
 const LOG = '[claylens:clay-api]';
@@ -120,7 +120,7 @@ export async function clayApi(path, options = {}) {
     err.body = errBody;
     if (res.status === 401) {
       err.code = 'SESSION_EXPIRED';
-      err.message = 'Clay session expired — please refresh the Clay tab and try again.';
+      err.message = 'Clay session expired. Refresh the Clay tab and try again.';
     } else if (res.status === 429) {
       err.code = 'RATE_LIMITED';
     }
@@ -141,9 +141,9 @@ export async function clayApi(path, options = {}) {
 // ── High-level helpers ───────────────────────────────────────────────────────
 
 /**
- * GET /tables/{id} — full table dict including fields, views.
+ * GET /tables/{id}: full table dict including fields, views.
  *
- * Response shape mirrors get_table() in client.py:109. Caller may need to
+ * Response shape mirrors get_table() in clay_client.py. Caller may need to
  * unwrap `.table` for the inner shape (Clay sometimes wraps).
  */
 export async function getTable(tableId) {
@@ -152,9 +152,9 @@ export async function getTable(tableId) {
 }
 
 /**
- * GET /tables/{id}/views/{viewId}/records/ids — flat list of record IDs.
+ * GET /tables/{id}/views/{viewId}/records/ids: flat list of record IDs.
  *
- * Filters out the 'search' placeholder per client.py:280.
+ * Filters out the 'search' placeholder, as clay_client.py does.
  */
 export async function getRecordIds(tableId, viewId) {
   if (!tableId || !viewId) {
@@ -168,20 +168,20 @@ export async function getRecordIds(tableId, viewId) {
 }
 
 /**
- * POST /tables/{id}/bulk-fetch-records — fetch a single page of records.
+ * POST /tables/{id}/bulk-fetch-records: fetch a single page of records.
  *
  * IMPORTANT: this fetches AT MOST one page. Caller is responsible for paging
  * (background.js:analyze handles 100-row pages, 2 in parallel). If the caller
  * passes >100 IDs we still send them all (Clay accepts up to a few hundred),
- * but we warn — staying ≤100 keeps payloads under ~1MB and 429-friendly.
+ * but we warn: staying ≤100 keeps payloads under ~1MB and 429-friendly.
  *
- * WARNING — DO NOT USE FOR COST EXTRACTION.
+ * WARNING: DO NOT USE FOR COST EXTRACTION.
  *   Clay's bulk-fetch endpoint returns the SLIM cell shape used for grid
  *   rendering: `{ value, metadata: { status }, ... }`. It OMITS
  *   `externalContent.fullValue` (where totalCostToAIProvider, totalInputTokens,
  *   totalOutputTokens, actualModel, etc. live). For anything that needs cost
  *   data, use `fetchRecord()` / `fetchRecordsParallel()` (per-record GET).
- *   See Integrations/Clay/client.py:234-267 (`fetch_all_records_full`) for the
+ *   See clay_client.py (`fetch_all_records_full`) for the
  *   reference Python pattern.
  *
  * On 429: exponential backoff (250ms, 500ms, 1s), max 3 retries, then re-throw.
@@ -213,7 +213,7 @@ export async function bulkFetchRecords(tableId, recordIds, fieldIds = null) {
       if (err.code !== 'RATE_LIMITED') throw err;
       const delay = RETRY_DELAYS_MS[attempt];
       if (delay === undefined) break; // exhausted retries
-      console.log(LOG, `429 — backoff ${delay}ms (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length})`);
+      console.log(LOG, `429: backoff ${delay}ms (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length})`);
       await sleep(delay);
     }
   }
@@ -221,7 +221,7 @@ export async function bulkFetchRecords(tableId, recordIds, fieldIds = null) {
 }
 
 /**
- * GET /tables/{tableId}/records/{recordId} — single full record with externalContent.
+ * GET /tables/{tableId}/records/{recordId}: single full record with externalContent.
  *
  * Use this (not `bulkFetchRecords`) when you need cost data. Clay's
  * bulk-fetch-records endpoint returns the slim shape used for grid rendering
@@ -237,7 +237,7 @@ export async function bulkFetchRecords(tableId, recordIds, fieldIds = null) {
  *
  * @param {string} tableId
  * @param {string} recordId
- * @param {string[]|null} [fieldIds]  optional client-side filter — server may
+ * @param {string[]|null} [fieldIds]  optional client-side filter; server may
  *                                    not support fieldIds on this endpoint, so
  *                                    we fetch all cells and filter locally.
  * @returns {Promise<{id: string, cells: object}>}
@@ -275,7 +275,7 @@ export async function fetchRecord(tableId, recordId, fieldIds = null) {
       if (err.code !== 'RATE_LIMITED') throw err;
       const delay = RETRY_DELAYS_MS[attempt];
       if (delay === undefined) break;
-      console.log(LOG, `fetchRecord 429 — backoff ${delay}ms (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length}) for`, recordId);
+      console.log(LOG, `fetchRecord 429: backoff ${delay}ms (attempt ${attempt + 1}/${RETRY_DELAYS_MS.length}) for`, recordId);
       await sleep(delay);
     }
   }
@@ -284,7 +284,7 @@ export async function fetchRecord(tableId, recordId, fieldIds = null) {
 
 /**
  * Fetch many records with bounded concurrency. Mirrors
- * `fetch_all_records_full` in Integrations/Clay/client.py:234 (default 20
+ * `fetch_all_records_full` in clay_client.py (default 20
  * workers; ~27ms/record on a healthy connection).
  *
  * Designed to be a drop-in replacement for the bulk-fetch + paging loop in
@@ -294,7 +294,7 @@ export async function fetchRecord(tableId, recordId, fieldIds = null) {
  * whichever is sooner) and once on completion. The fired payload contains:
  *   { completed, total, partialRecords }
  *
- * The `partialRecords` array is the running list of records fetched so far —
+ * The `partialRecords` array is the running list of records fetched so far;
  * the caller can run extractPage() on it for live mid-flight aggregates.
  *
  * @param {string} tableId
@@ -315,11 +315,11 @@ export async function fetchRecordsParallel(tableId, recordIds, fieldIds = null,
   const out = new Array(total);
   let completed = 0;
   let cursor = 0;
-  // Snapshot of records since last onProgress fire — keeps memory flat-ish for
+  // Snapshot of records since last onProgress fire; keeps memory flat-ish for
   // huge tables while still letting the caller compute partial aggregates.
   const partialRecords = [];
 
-  // Progress throttle — every 5% of total or every 25 records.
+  // Progress throttle: every 5% of total or every 25 records.
   const progressEvery = Math.max(1, Math.min(25, Math.floor(total / 20) || 1));
   let nextProgressAt = progressEvery;
 
@@ -333,10 +333,9 @@ export async function fetchRecordsParallel(tableId, recordIds, fieldIds = null,
         out[idx] = rec;
         partialRecords.push(rec);
       } catch (err) {
-        // Log + record an empty placeholder so the run continues — matches the
-        // ThreadPoolExecutor.as_completed pattern in client.py (errors recorded
-        // with a `FETCH_ERROR:` status in run_audit.py).
-        console.log(LOG, 'fetchRecord failed for', rid, '—', err?.message || err);
+        // Log + record an empty placeholder so the run continues; matches the
+        // ThreadPoolExecutor.as_completed pattern in clay_client.py.
+        console.log(LOG, 'fetchRecord failed for', rid, '-', err?.message || err);
         out[idx] = { id: rid, cells: {}, _fetchError: err?.message || String(err) };
       } finally {
         completed++;
@@ -374,9 +373,9 @@ export async function fetchRecordsParallel(tableId, recordIds, fieldIds = null,
 }
 
 /**
- * POST /tables/{id}/fields — create a column.
+ * POST /tables/{id}/fields: create a column.
  *
- * Mirrors client.py:create_column. `viewId` is sent as activeViewId so Clay
+ * Mirrors clay_client.py:create_column. `viewId` is sent as activeViewId so Clay
  * scopes the new field to the right view.
  */
 export async function createField(tableId, viewId, fieldConfig) {
@@ -405,9 +404,9 @@ export async function createField(tableId, viewId, fieldConfig) {
 }
 
 /**
- * POST /sources — create a source (e.g. Find People, CSV import).
+ * POST /sources: create a source (e.g. Find People, CSV import).
  *
- * sourceConfig shape varies by sourceType — see client.py for examples.
+ * sourceConfig shape varies by sourceType; see clay_client.py for examples.
  */
 export async function createSource(workspaceId, tableId, sourceConfig) {
   if (!workspaceId) throw new Error('createSource: workspaceId is required');
@@ -424,8 +423,8 @@ export async function createSource(workspaceId, tableId, sourceConfig) {
 }
 
 /**
- * GET /sources/{id} — fetch a source's full config. Useful for inspecting a
- * Find People source's `include_company_filter_identifier_count` — an
+ * GET /sources/{id}: fetch a source's full config. Useful for inspecting a
+ * Find People source's `include_company_filter_identifier_count`: an
  * inactive company filter (0) means the source can return unrelated people.
  */
 export async function getSource(sourceId) {
@@ -451,7 +450,7 @@ function openDb() {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
     req.onblocked = () => {
-      console.log(LOG, 'IndexedDB open blocked — another tab holds the DB open');
+      console.log(LOG, 'IndexedDB open blocked: another tab holds the DB open');
     };
   });
 }
@@ -468,14 +467,14 @@ function cacheKey(workspaceId, tableId) {
 /**
  * Strip heavy `hiddenValue.messages` arrays from cell payloads before caching.
  *
- * Per AGENTS.md cross-cutting rules: messages arrays are ~80% of bulk-fetch
+ * Messages arrays are ~80% of bulk-fetch
  * payload weight and we never need them for cost/aggregation. Operates on
- * extraction.cells (Array<extractCostFields output>) — also strips full_value
+ * extraction.cells (Array<extractCostFields output>): also strips full_value
  * if it carries a `messages` field by accident.
  */
 function lightenForCache(extraction) {
   if (!extraction || typeof extraction !== 'object') return extraction;
-  // Only operate on the bulky shape — totals/byColumn/byRow are already small.
+  // Only operate on the bulky shape; totals/byColumn/byRow are already small.
   if (!Array.isArray(extraction.cells)) return extraction;
 
   const cells = extraction.cells.map((cell) => {
@@ -493,7 +492,7 @@ function lightenForCache(extraction) {
 /**
  * Persist an extraction to IndexedDB. Stamps `extractedAt: Date.now()`.
  *
- * Strips hiddenValue.messages before write (AGENTS.md cross-cutting rule).
+ * Strips hiddenValue.messages before write.
  */
 export async function cacheExtraction(workspaceId, tableId, extraction) {
   if (!workspaceId || !tableId) {
@@ -542,7 +541,7 @@ export async function loadExtraction(workspaceId, tableId) {
       const req = store.get(key);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error || new Error('IndexedDB get failed'));
-      // ignore tx complete — single get
+      // ignore tx complete: single get
       t.onerror = () => reject(t.error || new Error('IndexedDB tx failed'));
     });
     if (!record) return null;

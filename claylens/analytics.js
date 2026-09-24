@@ -1,5 +1,5 @@
 /**
- * ClayLens — full-page analytics dashboard (v0.2)
+ * ClayLens: full-page analytics dashboard (v0.2)
  *
  * Replaces the side-panel UI with a single, wider, multi-panel dashboard
  * opened as a normal Chrome tab via `chrome.action.onClicked` →
@@ -7,7 +7,7 @@
  *
  * The page reads its table context from URL query params (passed in by the
  * background worker when opening the tab) and falls back to
- * `chrome.storage.session.tableContext:srcTabId` if those are missing — same
+ * `chrome.storage.session.tableContext:srcTabId` if those are missing; same
  * shape `content.js` writes.
  *
  * Background actions consumed:
@@ -81,7 +81,7 @@ function paintNoContextDebug() {
     workspaceId: params.get('workspaceId') || '',
     sourceUrl: params.get('sourceUrl') || '',
   };
-  console.warn(LOG, 'no table context — URL params received:', got);
+  console.warn(LOG, 'no table context. URL params received:', got);
   const sub = document.querySelector('#state-no-context .empty-hero-sub');
   if (!sub) return;
   sub.innerHTML = `
@@ -920,7 +920,7 @@ function renderTopRows(topRows) {
 
 function shortModel(m) {
   if (!m) return '';
-  // Strip provider prefix and version tail for compactness — show enough to disambiguate.
+  // Strip provider prefix and version tail for compactness; show enough to disambiguate.
   return String(m)
     .replace(/^anthropic\//, '')
     .replace(/^openai\//, '')
@@ -968,7 +968,7 @@ setInterval(renderLastAnalyzed, 60_000);
 
 function exportColumnsCsv() {
   if (!state.extraction?.byColumn?.length) {
-    showToast('Nothing to export — run Analyze first.', { variant: 'warn' });
+    showToast('Nothing to export. Run Analyze first.', { variant: 'warn' });
     return;
   }
   // We re-implement here (rather than importing toCSV from lib/aggregator)

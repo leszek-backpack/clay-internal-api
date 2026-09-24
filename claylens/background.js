@@ -1,5 +1,5 @@
 /**
- * ClayLens — background service worker
+ * ClayLens: background service worker
  *
  * Analytics-only: `analyze` fetches, extracts, and aggregates per-cell cost
  * data for the active table. Message router, side-panel-open, and
@@ -27,7 +27,7 @@ const LOG = '[claylens:background]';
 // analytics dashboard as an in-page iframe overlay.
 // ---------------------------------------------------------------------------
 //
-// We deliberately avoid chrome.tabs.create here — opening analytics.html in a
+// We deliberately avoid chrome.tabs.create here; opening analytics.html in a
 // new browser tab severed the link to the originating Clay tab (no tableId in
 // URL, no way to read the source-tab session storage from the new tab's
 // origin). The user also asked for an in-page popup, not a separate page.
@@ -44,14 +44,14 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (!tab?.id) return;
   const url = tab.url || '';
   if (!/^https:\/\/app\.clay\.com\//.test(url)) {
-    console.log(LOG, 'icon clicked outside Clay — ignoring (url:', url, ')');
+    console.log(LOG, 'icon clicked outside Clay, ignoring (url:', url, ')');
     return;
   }
   try {
     await chrome.tabs.sendMessage(tab.id, { type: 'showAnalytics' });
   } catch (err) {
     console.log(LOG, 'sendMessage to content failed:', err?.message,
-      '— attempting on-demand inject');
+      '(attempting on-demand inject)');
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -109,7 +109,7 @@ function broadcast(message) {
 }
 
 /**
- * Unwrap `getTable()` response — Clay sometimes returns { table: {...} }, sometimes flat.
+ * Unwrap `getTable()` response: Clay sometimes returns { table: {...} }, sometimes flat.
  */
 function unwrapTable(raw) {
   if (raw && typeof raw === 'object' && raw.table && typeof raw.table === 'object') {
@@ -150,8 +150,8 @@ function actionUseCaseFromUseAi(field) {
 /**
  * Filter table fields to those that can carry cost data.
  *
- * - action columns (any actionKey — providers, use-ai, claygent, lookup-*)
- * - source columns (Find People, etc. — explicit 0 credits per provider-costs)
+ * - action columns (any actionKey; providers, use-ai, claygent, lookup-*)
+ * - source columns (Find People, etc.; explicit 0 credits per provider-costs)
  *
  * Returns columnMeta in the shape the aggregator expects.
  */
@@ -212,10 +212,10 @@ function attachContext(extracted, recordId, fieldId) {
  *
  * Self-debug: if EVERY cell in this batch has neither cost nor credit nor
  * status data, emit a one-time warning per process. This is the canary for
- * the "wrong endpoint shape" bug class — bulk-fetch-records returns slim
+ * the "wrong endpoint shape" bug class; bulk-fetch-records returns slim
  * cells without externalContent.fullValue, so cost/credits/status all come
  * back null. analyze() now uses fetchRecord (per-record GET) which returns
- * the full payload — but if a future caller swaps endpoints, this will fire.
+ * the full payload. If a future caller swaps endpoints, this will fire.
  */
 let _emptyShapeWarned = false;
 function extractPage(records, metaById) {
@@ -242,7 +242,7 @@ function extractPage(records, metaById) {
     _emptyShapeWarned = true;
     console.warn(
       LOG,
-      'every cell came back with no cost data — externalContent may be missing. ' +
+      'every cell came back with no cost data; externalContent may be missing. ' +
       'Check Network tab for the actual response shape.',
     );
   }
@@ -254,7 +254,7 @@ function extractPage(records, metaById) {
 // ---------------------------------------------------------------------------
 
 // Per-record GET fan-out width. Mirrors fetch_all_records_full default
-// (Integrations/Clay/client.py:234, workers=20). Trades latency for politeness.
+// (clay_client.py, workers=20). Trades latency for politeness.
 const FETCH_WORKERS = 20;
 
 /**
@@ -271,7 +271,7 @@ const FETCH_WORKERS = 20;
  * IMPORTANT: we use per-record GET (`fetchRecordsParallel` →
  * `GET /tables/{id}/records/{rid}`) instead of the bulk-fetch endpoint.
  * `bulk-fetch-records` returns the slim grid-render shape and OMITS
- * `externalContent.fullValue` where cost/token data lives — it caused every
+ * `externalContent.fullValue` where cost/token data lives; it caused every
  * cell to report $0 in an earlier version of this extension. Rex's own
  * clay_client.py:fetch_all_records_full / get_cell_costs use the same
  * per-record endpoint for this exact reason.
@@ -286,7 +286,7 @@ async function doAnalyze(message) {
       const cached = await loadExtraction(workspaceId, tableId);
       if (cached) {
         console.log(LOG, 'analyze: cache hit for', tableId, '(isStale=', cached.isStale, ')');
-        // Strip byRow before sending — the iframe only renders topRows +
+        // Strip byRow before sending: the iframe only renders topRows +
         // totals + byColumn, and on a 5k+ row table with ~5 AI columns byRow
         // can be tens of MB, which chokes chrome.runtime.sendMessage.
         // byRow stays in IndexedDB for any future feature that needs it.
@@ -294,7 +294,7 @@ async function doAnalyze(message) {
         return { ok: true, extraction: trimmed, cached: true };
       }
     } catch (err) {
-      console.log(LOG, 'analyze: cache read failed —', err.message);
+      console.log(LOG, 'analyze: cache read failed:', err.message);
     }
   } else {
     try { await clearExtraction(workspaceId, tableId); } catch { /* ignore */ }
@@ -348,7 +348,7 @@ async function doAnalyze(message) {
 
   // Per-record fan-out. fetchRecordsParallel calls onProgress periodically
   // (every ~5% or every 25 records, whichever is sooner) with a *delta* batch
-  // of newly-fetched records — we extract them, append to allCells, then
+  // of newly-fetched records: we extract them, append to allCells, then
   // recompute partial aggregates and broadcast.
   await fetchRecordsParallel(tableId, recordIds, fieldIds, {
     workers: FETCH_WORKERS,
@@ -392,10 +392,10 @@ async function doAnalyze(message) {
   try {
     await cacheExtraction(workspaceId, tableId, extraction);
   } catch (err) {
-    console.log(LOG, 'cacheExtraction failed —', err.message);
+    console.log(LOG, 'cacheExtraction failed:', err.message);
   }
 
-  // Same byRow-size fix as the cache-hit path above — full extraction (with
+  // Same byRow-size fix as the cache-hit path above; full extraction (with
   // byRow) is now safely in IndexedDB via cacheExtraction; the wire response
   // only needs to trigger the iframe's render.
   const { byRow, ...trimmed } = extraction;
@@ -407,7 +407,7 @@ async function doAnalyze(message) {
 //
 // A big table's analyze can run 5-30s. A double-click, or Chrome re-firing
 // chrome.tabs.onActivated on tab refocus, used to start a second parallel
-// fetch against the same table — both wrote IndexedDB at the end, second
+// fetch against the same table; both wrote IndexedDB at the end, second
 // wins, and the UI could briefly show a half-finished result.
 //
 // MV3 service workers also terminate after ~30s of inactivity. A big enough
@@ -422,7 +422,7 @@ const HEARTBEAT_ALARM = 'claylens-analyze-heartbeat';
 async function handleAnalyze(message) {
   const key = `${message.workspaceId}:${message.tableId}`;
   if (inFlightAnalyze.has(key)) {
-    console.log(LOG, 'analyze: already in flight for', key, '— joining existing run');
+    console.log(LOG, 'analyze: already in flight for', key, '(joining existing run)');
     return inFlightAnalyze.get(key);
   }
 
@@ -437,7 +437,7 @@ async function handleAnalyze(message) {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === HEARTBEAT_ALARM) {
-    console.log(LOG, 'heartbeat — keeping service worker alive during analyze');
+    console.log(LOG, 'heartbeat: keeping service worker alive during analyze');
   }
 });
 

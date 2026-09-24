@@ -1,5 +1,5 @@
 """
-clay_costs.py — per-cell cost extraction and aggregation for Clay tables.
+clay_costs.py: per-cell cost extraction and aggregation for Clay tables.
 
 This is the Python side of the same cost math Rex's companion browser
 extension (claylens/) uses: same field semantics, same provider-cost table,
@@ -9,7 +9,7 @@ clay_client.py.
 
 Field-name precedence for the LLM cost string:
     cost_str = fullValue.totalCostToAIProvider or costDetails.totalCostToAIProvider
-Never silently zero an uncosted cell — extract_cost_fields() sets
+Never silently zero an uncosted cell; extract_cost_fields() sets
 uncosted=True and leaves total_cost_usd / credits as None instead.
 """
 
@@ -20,10 +20,10 @@ import re
 # Credits per Clay action, by actionKey. `source` tells you how sure we are:
 #   screenshot      verified from live Clay UI screenshots
 #   published       Clay's public pricing / action catalog, not screenshot-verified
-#   user-confirmed  confirmed verbally by the user who built this table — see note
+#   user-confirmed  confirmed verbally by the user who built this table; see note
 #   guess           best-effort estimate; verify in Clay UI before relying on it
 #
-# credits_for_action_key() never returns 0 for an unknown key — it returns
+# credits_for_action_key() never returns 0 for an unknown key; it returns
 # None so the caller flags the cell as uncosted instead of silently zeroing it.
 
 PROVIDER_COSTS = {
@@ -34,7 +34,7 @@ PROVIDER_COSTS = {
             "screenshot": "verified from live Clay UI screenshots",
             "published": "Clay public pricing / action catalog, not screenshot-verified",
             "guess": "best-effort estimate; must be verified before relying on per-provider $/hit",
-            "user-confirmed": "confirmed verbally by the user who built this table — see note for context",
+            "user-confirmed": "confirmed verbally by the user who built this table; see note for context",
         },
         "updated": "2026-04-23",
     },
@@ -74,17 +74,17 @@ PROVIDER_COSTS = {
     },
     "enrichment": {
         "enrich-person-from-linkedin-url": {"provider": "Clay",      "credits": 1.0, "source": "guess",
-            "note": "Clay person-enrichment from LinkedIn URL — verify in your workspace"},
+            "note": "Clay person-enrichment from LinkedIn URL; verify in your workspace"},
         "enrich-company-from-domain":      {"provider": "Clay",      "credits": 1.0, "source": "guess",
-            "note": "Clay company-enrichment from domain — verify in your workspace"},
+            "note": "Clay company-enrichment from domain; verify in your workspace"},
         "find-people-v2":                  {"provider": "Clay",      "credits": 0.0, "source": "user-confirmed",
-            "note": "Find People (search/source action) is FREE in Clay. Downstream enrich-person costs credits separately. Explicit 0 != unknown — keep the entry so the aggregator doesn't flag these cells as uncosted."},
+            "note": "Find People (search/source action) is FREE in Clay. Downstream enrich-person costs credits separately. Explicit 0 != unknown; keep the entry so the aggregator doesn't flag these cells as uncosted."},
         "find-companies-v2":               {"provider": "Clay",      "credits": 0.0, "source": "user-confirmed",
             "note": "Find Companies (search/source action) is FREE in Clay. Downstream enrich-company costs credits separately."},
         "built-with-tech-lookup":          {"provider": "BuiltWith", "credits": 1.0, "source": "guess",
             "note": "Tech-stack lookup via BuiltWith integration; verify via Clay UI before citing per-call $"},
         "http-api-v2":                     {"provider": "Clay (HTTP)", "credits": 0.0, "source": "screenshot",
-            "note": "Generic Clay HTTP column — Clay charges 1 action execution but 0 basic credits per call. If a workspace-specific config charges credits, Clay reports it via cell.upfrontCreditUsage.totalCost, which this module already prefers."},
+            "note": "Generic Clay HTTP column: Clay charges 1 action execution but 0 basic credits per call. If a workspace-specific config charges credits, Clay reports it via cell.upfrontCreditUsage.totalCost, which this module already prefers."},
     },
     "phone_finders": {
         "leadmagic-find-mobile-phone": {"provider": "LeadMagic", "credits": 1.0, "source": "guess",
@@ -100,9 +100,9 @@ PROVIDER_COSTS = {
     },
     "claygent": {
         "clay-argon-research": {"provider": "Clay (Argon)", "credits": 0.0, "source": "guess",
-            "note": "Argon research agent — Clay action credits are 0; LLM token cost is charged separately and surfaces via cell.totalCostToAIProvider"},
+            "note": "Argon research agent: Clay action credits are 0; LLM token cost is charged separately and surfaces via cell.totalCostToAIProvider"},
         "use-ai": {"provider": "Clay (use-ai)", "credits": 0.0, "source": "guess",
-            "note": "Plain use-ai column — Clay credits are 0; LLM cost flows via cell.externalContent.fullValue.totalCostToAIProvider. Entry exists so the lookup doesn't warn on this common actionKey."},
+            "note": "Plain use-ai column: Clay credits are 0; LLM cost flows via cell.externalContent.fullValue.totalCostToAIProvider. Entry exists so the lookup doesn't warn on this common actionKey."},
     },
 }
 
@@ -177,7 +177,7 @@ def extract_cost_fields(cell: dict, field_type: str = None, action_key: str = No
     Flatten a Clay cell (record["cells"][field_id], from
     GET /tables/{table_id}/records/{record_id}) into cost/telemetry fields.
 
-    Safe on unrun, errored, or empty cells — missing fields come back as None.
+    Safe on unrun, errored, or empty cells; missing fields come back as None.
     Pass field_type="action" and the column's typeSettings.actionKey to enable
     the Clay-credit lookup for action columns.
     """
@@ -208,14 +208,14 @@ def extract_cost_fields(cell: dict, field_type: str = None, action_key: str = No
     skipped = status is not None and status in SKIPPED_STATUSES
     total_cost_usd = money_to_float(cost_str)
 
-    # Action-credit lookup — only for action cells with an actionKey, and only
+    # Action-credit lookup: only for action cells with an actionKey, and only
     # when the cell actually ran.
     credits = None
     if field_type == "action" and action_key and ran:
         credits = credits_for_action_key(action_key)
 
     # uncosted = ran, but neither LLM cost nor credit data is available.
-    # Never silently treat this as $0 — flag it instead.
+    # Never silently treat this as $0; flag it instead.
     uncosted = ran and total_cost_usd is None and credits is None
 
     return {
@@ -274,7 +274,7 @@ def classify_column(column_name: str, action_use_case: str = None) -> dict:
     uc = str(action_use_case or "").strip().strip('"').lower()
     name = column_name or ""
 
-    # Name-based copy match wins regardless of the configured useCase — some
+    # Name-based copy match wins regardless of the configured useCase; some
     # copywriting columns are configured as "claygent" but are pure copy gen.
     if _COPY_RE.search(name):
         return {"use_case": "copy", "risk_class": "HIGH"}
@@ -304,7 +304,7 @@ def _percentile(vals: list, p: float):
     Returns None on empty input, the single value for n=1. No special case
     below n=3: the interpolation formula already produces the right answer
     for n=2 (the original JS special-cased n<3 and returned the larger of
-    two samples regardless of whether p50 or p95 was requested — fixed here).
+    two samples regardless of whether p50 or p95 was requested; fixed here).
     """
     if not vals:
         return None
@@ -334,13 +334,13 @@ def _mode_model(cells: list, configured_model=None):
 
 def aggregate(extracted_cells: list, column_meta: list = None) -> dict:
     """
-    Aggregate a flat list of extract_cost_fields() outputs — each augmented
-    with record_id + field_id — into totals / by-column / by-row summaries.
+    Aggregate a flat list of extract_cost_fields() outputs (each augmented
+    with record_id + field_id) into totals / by-column / by-row summaries.
 
     column_meta: list of {field_id, field_name, action_key, action_use_case,
     model_configured}, one entry per action-type column in the table.
 
-    Returns {totals, by_column, by_row, top_rows} — top_rows is by_row
+    Returns {totals, by_column, by_row, top_rows}; top_rows is by_row
     sorted by cost descending, capped at 50.
     """
     cells = extracted_cells or []

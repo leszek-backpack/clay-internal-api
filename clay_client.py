@@ -1,6 +1,6 @@
 """
 Clay Internal API Client
-Authenticates using your existing Chrome session — no login required.
+Authenticates using your existing Chrome session; no login required.
 
 Usage:
     from clay_client import ClayClient
@@ -21,6 +21,17 @@ import clay_costs
 
 BASE = "https://api.clay.com/v3"
 
+# Default timeout (seconds) for every HTTP call this client makes. A stale or
+# expired session cookie can otherwise hang a request indefinitely.
+# Override per client with ClayClient(timeout=...), or per call with timeout=.
+DEFAULT_TIMEOUT = 30
+
+# Package id for the "Send table data" (route-row) action.
+ROUTE_ROW_PACKAGE_ID = "b1ab3d5d-b0db-4b30-9251-3f32d8b103c1"
+# Package id shared by Clay's MixRank sources (Find People / Find Companies)
+# and the MixRank enrichments.
+MIXRANK_PACKAGE_ID = "e251a70e-46d7-4f3a-b3ef-a211ad3d8bd2"
+
 HEADERS = {
     "accept": "application/json, text/plain, */*",
     "content-type": "application/json",
@@ -31,9 +42,25 @@ HEADERS = {
 }
 
 
+class ClayColumnConfigError(RuntimeError):
+    """Clay accepted the request but reported a broken column configuration."""
+
+
+class _TimeoutSession(requests.Session):
+    """requests.Session that applies a default timeout to every request."""
+
+    def __init__(self, timeout: float = DEFAULT_TIMEOUT):
+        super().__init__()
+        self.default_timeout = timeout
+
+    def request(self, method, url, **kwargs):
+        kwargs.setdefault("timeout", self.default_timeout)
+        return super().request(method, url, **kwargs)
+
+
 class ClayClient:
-    def __init__(self, workspace_id: int = None):
-        self.session = requests.Session()
+    def __init__(self, workspace_id: int = None, timeout: float = DEFAULT_TIMEOUT):
+        self.session = _TimeoutSession(timeout)
         self.session.headers.update(HEADERS)
         self._load_cookies()
         me = self.me()
@@ -99,13 +126,22 @@ class ClayClient:
     def get_table(self, table_id: str) -> dict:
         return self.get(f"/tables/{table_id}")
 
-    def create_table(self, name: str, workbook_id: str = None) -> dict:
-        """Create a new workbook + table. Returns the table dict."""
+    def create_table(self, name: str, workbook_id: str = None,
+                     auto_run: bool = False) -> dict:
+        """
+        Create a new workbook + table. Returns the table dict.
+
+        auto_run defaults to False. With auto-run on, Clay runs every paid
+        column on every existing and new row as soon as the column is added,
+        which can burn through a credit budget in minutes. Leave it off and
+        trigger runs explicitly with run_column() / run_and_wait() on a few
+        records first. Pass auto_run=True only when you really want it.
+        """
         if not workbook_id:
             wb = self.post("/workbooks", {
                 "name": name,
                 "workspaceId": self.workspace_id,
-                "settings": {"isAutoRun": True},
+                "settings": {"isAutoRun": bool(auto_run)},
             })
             workbook_id = wb["id"]
 
@@ -154,11 +190,120 @@ class ClayClient:
         if view_id:
             body["activeViewId"] = view_id
         res = self.post(f"/tables/{table_id}/fields", body)
-        return res.get("field", res)
+        field = res.get("field", res)
+        if isinstance(field, dict) and field.get("settingsError"):
+            raise ClayColumnConfigError(
+                f"Clay rejected column '{column_def.get('name')}' ({field.get('id')}): "
+                f"{field['settingsError']}"
+            )
+        return field
 
-    def update_column(self, table_id: str, field_id: str, updates: dict) -> dict:
-        """Rename or update a column's settings."""
-        return self.patch(f"/tables/{table_id}/fields/{field_id}", updates)
+    def get_column(self, table_id: str, field_id: str) -> dict:
+        """Return one column's live definition (including full typeSettings)."""
+        raw = self.get_table(table_id)
+        for f in raw.get("table", raw).get("fields", []):
+            if f.get("id") == field_id:
+                return f
+        raise ValueError(f"Field {field_id} not found in table {table_id}")
+
+    def update_column(self, table_id: str, field_id: str, updates: dict,
+                      replace: bool = False) -> dict:
+        """
+        Rename or update a column's settings.
+
+        Clay's PATCH replaces the whole typeSettings object. Sending only the
+        keys you want to change silently wipes the rest (model, auth account,
+        output schema, prompt bindings) and leaves an AI or enrichment column
+        broken. To prevent that, when `updates` contains "typeSettings" this
+        method reads the live column first and merges your changes into it:
+
+          - nested dicts are merged key by key
+          - inputsBinding is merged by input "name": for a listed input, only
+            the keys you pass (e.g. formulaText, formulaMap) are replaced; an
+            input with a new name is appended; unlisted inputs are kept
+          - a value of None removes that key
+
+        Pass replace=True to send typeSettings exactly as given (full
+        replacement). Updates without typeSettings (e.g. a rename) are sent
+        as-is. Always read the column back afterwards and, for action
+        columns, re-run one record before trusting the change.
+        """
+        body = dict(updates)
+        if "typeSettings" in body and not replace:
+            current = self.get_column(table_id, field_id).get("typeSettings") or {}
+            body["typeSettings"] = merge_type_settings(current, body["typeSettings"])
+        return self.patch(f"/tables/{table_id}/fields/{field_id}", body)
+
+    def clone_column(self, source_table_id: str, source_field_id: str,
+                     table_id: str, name: str,
+                     input_overrides: dict = None,
+                     condition: str = None,
+                     view_id: str = None) -> dict:
+        """
+        Create a new column by copying a known-good live column's full
+        typeSettings, then swapping only the inputs you name.
+
+        This is the safest way to build AI (Use AI / Claygent) columns: the
+        model, auth account, output schema (answerSchemaType) and internal
+        inputs come from a column you already know runs, instead of being
+        hand-assembled. Hand-built AI configs can be accepted by Clay and then
+        never run (cells stay queued).
+
+        input_overrides: {input_name: formulaText}, e.g.
+            {"prompt": '"Summarize: " + {{f_xxx}}'}
+        condition: new "Only run if" formula. None keeps the source column's
+            condition; "" removes it.
+
+        Formula references ({{f_...}}) inside the copied settings still point
+        at the SOURCE table's fields. When cloning across tables, override
+        every input (and the condition) that references a field.
+        """
+        src = self.get_column(source_table_id, source_field_id)
+        ts = copy.deepcopy(src.get("typeSettings") or {})
+        if input_overrides:
+            ts = merge_type_settings(ts, {"inputsBinding": [
+                {"name": k, "formulaText": v} for k, v in input_overrides.items()
+            ]})
+        if condition == "":
+            ts.pop("conditionalRunFormulaText", None)
+        elif condition is not None:
+            ts["conditionalRunFormulaText"] = condition
+        return self.create_column(table_id, {
+            "type": src.get("type", "action"), "name": name, "typeSettings": ts,
+        }, view_id=view_id)
+
+    # ── Field groups ──────────────────────────────────────────────────────────
+
+    def get_field_groups(self, table_id: str) -> dict:
+        """
+        Return the table's column groups: {groupId: group}. Each member field
+        also carries the same "groupId" on its own definition.
+        """
+        raw = self.get_table(table_id)
+        return raw.get("table", raw).get("fieldGroupMap") or {}
+
+    def create_field_group(self, table_id: str, field_ids: list[str], name: str,
+                           output_field_ids: list[str] = None) -> str:
+        """
+        Group columns together (the way Clay groups an enrichment with its
+        outputs) and name the group. Returns the groupId.
+
+        output_field_ids: members to mark as the group's output fields.
+        Verify afterwards: every member's field["groupId"] should equal the
+        returned id (see get_field_groups()).
+        """
+        group_id = self.post(f"/tables/{table_id}/fields/group",
+                             {"fieldIds": field_ids})["groupId"]
+        outputs = set(output_field_ids or [])
+        members = []
+        for fid in field_ids:
+            m = {"id": fid}
+            if fid in outputs:
+                m["isOutputField"] = True
+            members.append(m)
+        self.post(f"/tables/{table_id}/fields/group/{group_id}",
+                  {"name": name, "fields": members})
+        return group_id
 
     def generate_formula(self, table_id: str, prompt: str, column_name_map: dict = None) -> dict:
         """Ask Clay's AI to generate a formula from a natural language prompt."""
@@ -182,7 +327,7 @@ class ClayClient:
         Export a table (or view) as CSV and return the S3 download URL.
 
         Native CSV export: action ("Response") columns export as the literal
-        string "Response" — NOT the full enrichment JSON. To get full data,
+        string "Response". They do NOT contain the full enrichment JSON. To get full data,
         either add formula columns (JSON.stringify({{field_id}})) or use
         fetch_all_records_full() instead.
 
@@ -208,7 +353,7 @@ class ClayClient:
             status = data.get("status")
             exported = data.get("recordsExportedCount", 0)
             if status == "FINISHED":
-                print(f"[clay] export done — {exported}/{total} rows")
+                print(f"[clay] export done: {exported}/{total} rows")
                 return data["downloadUrl"]
             elif status == "FAILED":
                 raise RuntimeError(f"Export job failed: {data}")
@@ -220,7 +365,7 @@ class ClayClient:
         """
         Export multiple tables to CSV and download each one to disk.
 
-        A thin loop over export_csv() — no workspace/folder auto-discovery,
+        A thin loop over export_csv(); no workspace/folder auto-discovery,
         you pass the exact table_ids you want. export_csv() only returns a
         signed S3 URL; this actually downloads it to
         {out_dir}/{table_name}.csv (falls back to the table_id if the name
@@ -230,7 +375,7 @@ class ClayClient:
         instead of the whole table for specific tables.
 
         Returns {table_id: "ok (N bytes)"} on success or
-        {table_id: "error: <message>"} on failure — always continues to the
+        {table_id: "error: <message>"} on failure: always continues to the
         next table rather than aborting the whole batch on one failure.
         """
         view_ids = view_ids or {}
@@ -257,7 +402,7 @@ class ClayClient:
                 print(f"[clay] wrote {path} ({len(r.content)} bytes)")
                 results[table_id] = f"ok ({len(r.content)} bytes) -> {path}"
             except Exception as e:
-                print(f"[clay] export_tables: {table_id} failed — {e}")
+                print(f"[clay] export_tables: {table_id} failed: {e}")
                 results[table_id] = f"error: {e}"
 
         return results
@@ -266,7 +411,7 @@ class ClayClient:
                                field_id: str, workers: int = 20) -> list[dict]:
         """
         Fetch the full externalContent.fullValue for an action column across
-        ALL records in a view — in parallel.
+        ALL records in a view, in parallel.
 
         Use this when you need the raw enrichment JSON that native CSV export
         omits (action columns export as "Response" only).
@@ -294,7 +439,7 @@ class ClayClient:
             for f in as_completed(futures):
                 results.append(f.result())
 
-        print(f"[clay] done — {len(results)} records fetched")
+        print(f"[clay] done: {len(results)} records fetched")
         return results
 
     # ── Costs ────────────────────────────────────────────────────────────────
@@ -302,7 +447,7 @@ class ClayClient:
     def _action_column_meta(self, table_id: str, field_ids: list[str] = None) -> list[dict]:
         """
         Build column_meta for clay_costs.aggregate() from the table's live
-        field definitions — one entry per action column, with its actionKey
+        field definitions: one entry per action column, with its actionKey
         and configured useCase/model read from inputsBinding.
         """
         table = self.get_table(table_id)["table"]
@@ -333,7 +478,7 @@ class ClayClient:
                        field_ids: list[str] = None, workers: int = 20) -> list[dict]:
         """
         Fetch every record in a view and extract cost/telemetry fields from
-        every action-column cell — same field semantics as the claylens/
+        every action-column cell: same field semantics as the claylens/
         browser extension (clay_costs.extract_cost_fields).
 
         If field_ids is omitted, auto-detects all action-type columns from
@@ -370,7 +515,7 @@ class ClayClient:
             for f in as_completed(futures):
                 results.extend(f.result())
 
-        print(f"[clay] costs: done — {len(results)} cells across {len(record_ids)} records")
+        print(f"[clay] costs: done, {len(results)} cells across {len(record_ids)} records")
         return results
 
     def print_cost_report(self, table_id: str, view_id: str = None, top_n: int = 10) -> dict:
@@ -380,7 +525,7 @@ class ClayClient:
         expensive rows. Returns the raw clay_costs.aggregate() summary dict.
 
         Some Clay credit costs in clay_costs.PROVIDER_COSTS are best-guess
-        (source: "guess") — verify per-action $ in Clay's UI before citing
+        (source: "guess"): verify per-action $ in Clay's UI before citing
         these numbers to a client.
         """
         cells = self.get_cell_costs(table_id, view_id)
@@ -413,7 +558,7 @@ class ClayClient:
     def get_record_ids(self, table_id: str, view_id: str) -> list[str]:
         """
         List ALL record IDs in a table via its view.
-        This is the correct endpoint — NOT /views/{id}/records (which 404s).
+        This is the correct endpoint. Do NOT use /views/{id}/records (it 404s).
         Filters out the "search" placeholder entry.
         """
         res = self.get(f"/tables/{table_id}/views/{view_id}/records/ids")
@@ -475,7 +620,7 @@ class ClayClient:
                    record_ids: list[str] = None, view_id: str = None) -> dict:
         """
         Trigger enrichment run for specific columns.
-        Prefer record_ids over view_id — viewId depends on UI row limits.
+        Prefer record_ids over view_id: viewId depends on UI row limits.
         """
         body = {"fieldIds": field_ids, "callerName": "clay-client"}
         if record_ids:
@@ -594,6 +739,93 @@ class ClayClient:
 
     # ── Sources ────────────────────────────────────────────────────────────────
 
+    def get_source_field_id(self, table_id: str) -> str:
+        """
+        Return the id of the table's source column. API-created source tables
+        get a generated id, so always look it up instead of hard-coding one.
+        """
+        raw = self.get_table(table_id)
+        for f in raw.get("table", raw).get("fields", []):
+            if f.get("type") == "source":
+                return f["id"]
+        raise ValueError(f"No source column in table {table_id}")
+
+    def _create_cpj_source(self, kind: str, workbook_id: str, table_name: str,
+                           inputs: dict, workbook_name: str = None) -> dict:
+        is_people = kind == "people"
+        type_settings = {
+            "name": "Find people" if is_people else "Find companies",
+            "idPath": "profile_id" if is_people else "linkedin_company_id",
+            "iconType": "User" if is_people else "Buildings",
+            "actionKey": f"find-lists-of-{kind}-with-mixrank-source",
+            "actionPackageId": MIXRANK_PACKAGE_ID,
+            "recordsPath": kind,
+            "previewTextPath": "name",
+            "previewActionKey": f"find-lists-of-{kind}-with-mixrank-source-preview",
+            "defaultPreviewText": "Clay Profile" if is_people else "Profile",
+            "workbookId": workbook_id,
+            "createdFromWorkbookId": workbook_id,
+            "scheduleConfig": {"runSettings": "once"},
+            # The two sources differ here: people needs False, companies needs
+            # True. The wrong value returns HTTP 400.
+            "hasEvaluatedInputs": not is_people,
+            "disableTriggerOnCreate": True,
+            "disableTriggerOnUpdate": True,
+            "inputs": inputs,
+        }
+        return self.post("/sources/create-cpj-table", {
+            "workspaceId": str(self.workspace_id),
+            "workbookId": workbook_id,
+            "workbookName": workbook_name or table_name,
+            "cpjConfig": {
+                "type": kind,
+                "clientSettings": {},
+                "typeSettings": type_settings,
+                "basicFields": [],
+            },
+            "tableName": table_name,
+        })
+
+    def create_find_companies_source(self, workbook_id: str, table_name: str,
+                                     inputs: dict, workbook_name: str = None) -> dict:
+        """
+        Create a "Find Companies" (MixRank) source table in a workbook.
+        Returns {"tableId", "viewId", "workbookId", "sourceId", ...}.
+
+        inputs: search filters, e.g.
+            {"sizes": ["200", "500"], "industries": ["Insurance"],
+             "country_names": ["Germany"], "company_identifier": [],
+             "exclude_entities_configuration": []}
+        Source fields to extract afterwards: .name, .linkedin_url (not .url),
+        .domain, .country, .size, .description, .industry, .location, .type
+        See action-registry.md > Sources.
+        """
+        return self._create_cpj_source("companies", workbook_id, table_name,
+                                       inputs, workbook_name)
+
+    def create_find_people_source(self, workbook_id: str, table_name: str,
+                                  inputs: dict, workbook_name: str = None) -> dict:
+        """
+        Create a "Find People" (MixRank) source table in a workbook.
+        Returns {"tableId", "viewId", "workbookId", "sourceId", ...}.
+
+        To limit people to the companies in a Companies table, inputs must set
+        ALL of: company_table_id, company_table_view_id, company_table_field_id
+        (the Domain COLUMN of that table, not its source column) and
+        company_identifier (a non-empty list of real domain strings). Without
+        them the search ignores your companies and returns people from
+        anywhere who match the title keywords.
+        This filters by company domain. When branches or franchisees share the
+        brand's domain, a domain filter pulls people from every branch; scope
+        by company LinkedIn URL instead with the DSL people search source
+        described in skills/design-clay-table-json/SKILL.md.
+        Source fields to extract afterwards: .first_name, .last_name, .name,
+        .latest_experience_title, .location_name, .domain, .url (profile URL)
+        See action-registry.md > Sources.
+        """
+        return self._create_cpj_source("people", workbook_id, table_name,
+                                       inputs, workbook_name)
+
     def create_webhook_source(self, table_id: str, name: str = "Webhook") -> dict:
         """Create a webhook source on a table. Returns source dict with webhook URL."""
         res = self.post("/sources", {
@@ -605,6 +837,44 @@ class ClayClient:
         })
         source = res.get("source", res)
         return source
+
+    def create_route_row_column(self, table_id: str, name: str,
+                                target_table_id: str, row_data: dict,
+                                condition: str = None, list_data: str = None,
+                                view_id: str = None) -> dict:
+        """
+        Create a "Send table data" (route-row) action column that writes one
+        row per source record into another table (e.g. Companies -> People).
+
+        row_data: {target column name: formula}, e.g.
+            {"Company Domain": "{{f_domain}}", "Company Name": "{{f_name}}"}
+        list_data: optional formula returning a list; sends one row per list
+            item (list mode) instead of one row per record.
+        condition: optional "Only run if" formula. Use one: routing is a write
+            into another table.
+        """
+        bindings = [
+            {"name": "tableId", "formulaText": json.dumps(target_table_id)},
+            {"name": "rowData", "formulaMap": row_data},
+        ]
+        if list_data:
+            bindings += [
+                {"name": "type", "formulaText": '"list"'},
+                {"name": "listData", "formulaText": list_data},
+            ]
+        ts = {
+            "dataTypeSettings": {"type": "json"},
+            "actionKey": "route-row",
+            "actionVersion": 1,
+            "actionPackageId": ROUTE_ROW_PACKAGE_ID,
+            "inputsBinding": bindings,
+            "referencedTableId": target_table_id,
+        }
+        if condition:
+            ts["conditionalRunFormulaText"] = condition
+        return self.create_column(table_id, {
+            "type": "action", "name": name, "typeSettings": ts,
+        }, view_id=view_id)
 
     # ── Enrichments / Actions ─────────────────────────────────────────────────
 
@@ -753,7 +1023,7 @@ class ClayClient:
         sorted_cols = _sort_by_deps(columns)
 
         if dry_run:
-            print(f"[clay] DRY RUN — would create {len(sorted_cols)} columns:")
+            print(f"[clay] DRY RUN: would create {len(sorted_cols)} columns:")
             for c in sorted_cols:
                 deps = _extract_deps(c.get("typeSettings"))
                 dep_str = f" (depends on: {', '.join(deps)})" if deps else ""
@@ -860,6 +1130,51 @@ class ClayClient:
         return self.post(f"/tables/{table_id}/fields", body)
 
 
+# ── typeSettings merge ───────────────────────────────────────────────────────
+
+def merge_type_settings(current: dict, updates: dict) -> dict:
+    """
+    Merge a partial typeSettings update into a column's current typeSettings.
+    Returns a new dict; neither input is modified.
+
+    - dicts merge recursively
+    - "inputsBinding" lists merge by input "name"; within one input, the
+      keys given replace the current ones and other keys are kept
+    - a value of None deletes the key
+    - anything else replaces the current value
+    """
+    merged = copy.deepcopy(current or {})
+    for key, value in (updates or {}).items():
+        if value is None:
+            merged.pop(key, None)
+        elif key == "inputsBinding" and isinstance(value, list):
+            merged[key] = _merge_inputs_binding(merged.get(key) or [], value)
+        elif isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = merge_type_settings(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def _merge_inputs_binding(current: list, updates: list) -> list:
+    result = [copy.deepcopy(b) for b in current]
+    index = {b.get("name"): i for i, b in enumerate(result) if isinstance(b, dict)}
+    for b in updates:
+        name = b.get("name") if isinstance(b, dict) else None
+        if name in index:
+            # Update only the keys given for this input (e.g. formulaText);
+            # keep its other keys. A key's value is replaced wholesale.
+            existing = result[index[name]]
+            existing.update(copy.deepcopy(b))
+            for k in [k for k, v in b.items() if v is None]:
+                existing.pop(k, None)
+        else:
+            result.append(copy.deepcopy(b))
+            if name is not None:
+                index[name] = len(result) - 1
+    return result
+
+
 # ── Portable schema helpers ──────────────────────────────────────────────────
 
 _FIELD_RE = re.compile(r"\{\{(f_[a-zA-Z0-9_]+)\}\}")
@@ -939,7 +1254,7 @@ def _sort_by_deps(columns: list[dict]) -> list[dict]:
         if name in visited or name not in by_name:
             return
         if name in visiting:
-            return  # cycle — skip
+            return  # cycle: skip
         visiting.add(name)
         for dep in dep_map.get(name, []):
             visit(dep)

@@ -1,4 +1,4 @@
-// LLM provider pricing snapshot — April 2026.
+// LLM provider pricing snapshot: April 2026.
 //
 // Sourced from: OpenRouter, Artificial Analysis, Vellum Leaderboard, pricepertoken.com
 //
@@ -7,7 +7,7 @@
 // Canonical keys are the `actualModel` values Clay reports (what actually ran).
 // We also accept common aliases the `requestedModel` / column config uses.
 //
-// Update this table periodically — LLM pricing moves fast and this is a
+// Update this table periodically: LLM pricing moves fast and this is a
 // point-in-time snapshot, not a live feed.
 
 /**
@@ -33,7 +33,7 @@ export const MODEL_PRICES = Object.freeze({
   "gpt-5-nano": mp("gpt-5-nano", 0.50, 2.00, "openai", "budget", "openai"),
   "gpt-4.1-nano": mp("gpt-4.1-nano", 0.10, 0.40, "openai", "budget", "openai"),
   "gpt-4o-mini": mp("gpt-4o-mini", 0.15, 0.60, "openai", "compact", "openai"),
-  // legacy gpt-4o — only for de-mapping stale Clay runs
+  // legacy gpt-4o: only for de-mapping stale Clay runs
   "gpt-4o": mp("gpt-4o", 2.50, 10.00, "openai", "high", "openai"),
   "gpt-4o-2024-11-20": mp("gpt-4o-2024-11-20", 2.50, 10.00, "openai", "high", "openai"),
   "gpt-4.1": mp("gpt-4.1", 2.00, 8.00, "openai", "high", "openai"),
@@ -63,7 +63,7 @@ export const MODEL_PRICES = Object.freeze({
 });
 
 const _ALIASES = Object.freeze({
-  "claude-sonnet-4-5": "claude-sonnet-4-6", // treat older 4.5 like 4.6 — same tier, similar price
+  "claude-sonnet-4-5": "claude-sonnet-4-6", // treat older 4.5 like 4.6; same tier, similar price
   "claude-3-5-sonnet": "claude-sonnet-4-6",
   "claude-3-5-haiku": "claude-haiku-4-5",
   "claude-3-opus": "claude-opus-4-6",
@@ -102,7 +102,7 @@ export function lookup(model) {
 // Stored as a Map keyed by `${canonical_model}|${risk_class}` for JS-friendly
 // composite-key lookup.
 const CHEAPER_CANDIDATE = new Map([
-  // classification / cleaning — aggressive
+  // classification / cleaning: aggressive
   ["gpt-5.1|LOW", "gpt-4.1-nano"],
   ["gpt-5-mini|LOW", "gpt-4.1-nano"],
   ["gpt-4.1-mini|LOW", "gpt-4.1-nano"],
@@ -110,7 +110,7 @@ const CHEAPER_CANDIDATE = new Map([
   ["claude-sonnet-4-6|LOW", "claude-haiku-4-5"],
   ["claude-opus-4-6|LOW", "claude-haiku-4-5"],
   ["claude-opus-4-7|LOW", "claude-haiku-4-5"],
-  // research / claygent — moderate
+  // research / claygent: moderate
   ["gpt-5.1|MEDIUM", "gpt-5-mini"],
   ["gpt-5-mini|MEDIUM", "gpt-5-nano"],
   ["gpt-4.1|MEDIUM", "gpt-4.1-mini"],
@@ -119,7 +119,7 @@ const CHEAPER_CANDIDATE = new Map([
   ["claude-sonnet-4-6|MEDIUM", "claude-haiku-4-5"],
   ["claude-opus-4-6|MEDIUM", "claude-sonnet-4-6"],
   ["claude-opus-4-7|MEDIUM", "claude-sonnet-4-6"],
-  // copy — conservative, stay in family
+  // copy: conservative, stay in family
   ["claude-opus-4-7|HIGH", "claude-sonnet-4-6"],
   ["claude-opus-4-6|HIGH", "claude-sonnet-4-6"],
   ["claude-sonnet-4-6|HIGH", "claude-haiku-4-5"],

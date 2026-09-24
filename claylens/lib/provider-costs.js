@@ -3,7 +3,7 @@
 // The `finders`/`validators` entries are screenshot-verified ground truth
 // as of 2026-04-23. Extension entries below cover the broader Clay action
 // catalog (LinkedIn enrichment, phone finders, tech-stack, funding/news).
-// Anything not screenshot-verified is marked source: "guess" — for unknown
+// Anything not screenshot-verified is marked source: "guess"; for unknown
 // actionKeys `creditsForActionKey` returns null (never fabricate a credit
 // count).
 
@@ -17,7 +17,7 @@ export const PROVIDER_COSTS = Object.freeze({
       screenshot: "verified from live Clay UI screenshots",
       published: "Clay public pricing / action catalog, not screenshot-verified in this workspace",
       guess: "best-effort estimate; must be verified before relying on per-provider $/hit",
-      "user-confirmed": "confirmed verbally by the user who built this table — see note for context",
+      "user-confirmed": "confirmed verbally by the user who built this table; see note for context",
     },
     updated: "2026-04-23",
   },
@@ -28,13 +28,13 @@ export const PROVIDER_COSTS = Object.freeze({
     "findymail-find-work-email":   { provider: "Findymail",   credits: 2.0, source: "screenshot" },
     "dropcontact-find-work-email": { provider: "Dropcontact", credits: 2.0, source: "screenshot" },
     "find-email-v2":               { provider: "Hunter",      credits: 2.0, source: "screenshot",
-      note: "Clay internal alias for Hunter's work-email finder — confirmed by cell imagePreview=hunter.svg" },
+      note: "Clay internal alias for Hunter's work-email finder: confirmed by cell imagePreview=hunter.svg" },
     "prospeo-find-work-email-v2":  { provider: "Prospeo",     credits: 2.0, source: "screenshot" },
     "datagma-find-work-email-v3":  { provider: "Datagma",     credits: 2.0, source: "screenshot" },
     "icypeas-find-email-v2":       { provider: "Icypeas",     credits: 0.5, source: "screenshot" },
     "enrow-find-work-email":       { provider: "Enrow",       credits: 1.0, source: "screenshot" },
     "kitt-find-work-email":        { provider: "Kitt",        credits: 1.0, source: "user-confirmed",
-      note: "Confirmed by Leszek 2026-04-23: 1 Clay credit per email via Clay-native integration. With a direct Kitt plan (BYOK), the effective rate is ~1/3 of this (~0.33 credit-equivalent)." },
+      note: "Confirmed 2026-04-23: 1 Clay credit per email via Clay-native integration. With a direct Kitt plan (BYOK), the effective rate is ~1/3 of this (~0.33 credit-equivalent)." },
     "fullenrich-find-work-email":  { provider: "FullEnrich",  credits: 2.0, source: "guess",
       note: "not in attached screenshots; verify via Clay UI before citing per-provider $/hit" },
     "wiza-find-work-email":        { provider: "Wiza",        credits: 3.0, source: "guess",
@@ -59,20 +59,20 @@ export const PROVIDER_COSTS = Object.freeze({
   // ---- LinkedIn / company / contact enrichment (extension) ----
   enrichment: {
     "enrich-person-from-linkedin-url": { provider: "Clay",      credits: 1.0, source: "guess",
-      note: "Clay person-enrichment from LinkedIn URL — verify in your workspace" },
+      note: "Clay person-enrichment from LinkedIn URL; verify in your workspace" },
     "enrich-company-from-domain":      { provider: "Clay",      credits: 1.0, source: "guess",
-      note: "Clay company-enrichment from domain — verify in your workspace" },
+      note: "Clay company-enrichment from domain; verify in your workspace" },
     "find-people-v2":                  { provider: "Clay",      credits: 0.0, source: "user-confirmed",
-      note: "Find People (search/source action) is FREE in Clay — user-confirmed 2026-04-23. Downstream enrich-person costs credits separately. Explicit 0 ≠ unknown — keep entry so aggregator does not flag cells as uncosted." },
+      note: "Find People (search/source action) is FREE in Clay, user-confirmed 2026-04-23. Downstream enrich-person costs credits separately. Explicit 0 ≠ unknown; keep entry so aggregator does not flag cells as uncosted." },
     "find-companies-v2":               { provider: "Clay",      credits: 0.0, source: "user-confirmed",
-      note: "Find Companies (search/source action) is FREE in Clay — user-confirmed 2026-04-23. Downstream enrich-company costs credits separately." },
+      note: "Find Companies (search/source action) is FREE in Clay, user-confirmed 2026-04-23. Downstream enrich-company costs credits separately." },
     "built-with-tech-lookup":          { provider: "BuiltWith", credits: 1.0, source: "guess",
       note: "Tech-stack lookup via BuiltWith integration; verify via Clay UI before citing per-call $" },
     "http-api-v2":                     { provider: "Clay (HTTP)", credits: 0.0, source: "screenshot",
-      note: "Generic Clay HTTP column — Clay charges 1 action execution but 0 basic credits per call. If a workspace-specific config charges credits, Clay reports it via cell.upfrontCreditUsage.totalCost which the aggregator already prefers." },
+      note: "Generic Clay HTTP column: Clay charges 1 action execution but 0 basic credits per call. If a workspace-specific config charges credits, Clay reports it via cell.upfrontCreditUsage.totalCost which the aggregator already prefers." },
   },
 
-  // ---- Email validators — extension entries beyond the screenshot seed ----
+  // ---- Email validators: extension entries beyond the screenshot seed ----
   validators_ext: {
     "kitt-verify-email": { provider: "Kitt", credits: 0.4, source: "guess",
       note: "Same provider as kitt-validate-email. Verify pricing in Clay UI before citing per-hit $." },
@@ -97,9 +97,9 @@ export const PROVIDER_COSTS = Object.freeze({
   // ---- Claygent / agentic / LLM columns (extension) ----
   claygent: {
     "clay-argon-research": { provider: "Clay (Argon)", credits: 0.0, source: "guess",
-      note: "Argon research agent — Clay action credits are 0; LLM token cost charged separately and surfaces via cell.totalCostToAIProvider" },
+      note: "Argon research agent: Clay action credits are 0; LLM token cost charged separately and surfaces via cell.totalCostToAIProvider" },
     "use-ai": { provider: "Clay (use-ai)", credits: 0.0, source: "inferred",
-      note: "Plain use-ai column — Clay credits = 0; LLM cost flows via cell.externalContent.fullValue.totalCostToAIProvider. Entry exists to silence the unknown-actionKey warning." },
+      note: "Plain use-ai column: Clay credits = 0; LLM cost flows via cell.externalContent.fullValue.totalCostToAIProvider. Entry exists to silence the unknown-actionKey warning." },
   },
 
   // ---- Hypothesis bucket (verbatim from provider_costs.json) ----
@@ -119,7 +119,7 @@ const _ACTION_CATEGORIES = ["finders", "validators", "validators_ext", "enrichme
 /**
  * Return the credit cost for a given Clay actionKey, or null if unknown.
  *
- * Never returns 0 for an unknown key — null forces the aggregator to flag
+ * Never returns 0 for an unknown key; null forces the aggregator to flag
  * the cell as `uncosted` rather than silently zeroing it.
  *
  * @param {string|null|undefined} actionKey

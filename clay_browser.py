@@ -1,5 +1,5 @@
 """
-Clay Browser Helper — Self-Healing API Discovery
+Clay Browser Helper: Self-Healing API Discovery
 
 UNIX socket daemon wrapping Playwright/Chromium. Captures Clay API traffic
 so Claude Code can discover correct input parameter names for new action types
@@ -336,7 +336,7 @@ class ClayBrowserServer:
         return {"ok": True, "message": "shutting down"}
 
     def _shutdown(self):
-        """Clean shutdown — called after close response is sent."""
+        """Clean shutdown: called after close response is sent."""
         try:
             self.page.close()
         except Exception:
@@ -435,7 +435,7 @@ def launch_daemon(headless=False):
         start_new_session=True,
     )
 
-    # Wait for socket to appear (up to 15s — browser launch can be slow)
+    # Wait for socket to appear (up to 15s; browser launch can be slow)
     for _ in range(30):
         time.sleep(0.5)
         if os.path.exists(SOCK_PATH):
@@ -449,7 +449,7 @@ def launch_daemon(headless=False):
             except (ConnectionRefusedError, OSError):
                 continue
 
-    # Timeout — check if process died
+    # Timeout: check if process died
     if proc.poll() is not None:
         print(f"[clay-browser] daemon exited with code {proc.returncode}")
         print(f"[clay-browser] check log: {LOG_PATH}")
@@ -463,7 +463,7 @@ def launch_daemon(headless=False):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Clay Browser Helper — self-healing API discovery",
+        description="Clay Browser Helper: self-healing API discovery",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     # Hidden daemon flag (used by launch_daemon)
@@ -516,7 +516,7 @@ def main():
 
     args = parser.parse_args()
 
-    # Daemon mode (internal — spawned by launch_daemon)
+    # Daemon mode (internal, spawned by launch_daemon)
     if args.daemon:
         server = ClayBrowserServer()
         server.start(headless=args.headless)
@@ -526,7 +526,7 @@ def main():
         parser.print_help()
         return
 
-    # Launch is special — forks daemon
+    # Launch is special: it forks the daemon
     if args.command == "launch":
         launch_daemon(headless=args.headless)
         return

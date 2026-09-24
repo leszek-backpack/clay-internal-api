@@ -1,5 +1,5 @@
 /**
- * lib/aggregator.js — Pure aggregation over extractCostFields() output.
+ * lib/aggregator.js: Pure aggregation over extractCostFields() output.
  *
  * No I/O, no async, no side effects beyond logs.
  *
@@ -10,7 +10,7 @@
  * Critical rules:
  *   1. effective credits per cell = upfront_credit_total ?? credits
  *      (Clay-reported wins over actionKey lookup)
- *   2. Find People / Find Companies are explicit 0 in provider-costs.js — no
+ *   2. Find People / Find Companies are explicit 0 in provider-costs.js; no
  *      special-case multiplication here.
  *   3. is_refunded === true → cost still counts in gross totals BUT also
  *      tracked separately under refunded_cost_usd / refunded_credits so the
@@ -32,7 +32,7 @@ const LOG = '[claylens:aggregator]';
  * Clay-reported `upfront_credit_total` wins over the static
  * `credits` lookup from provider-costs.js. Either may be null.
  *
- * @param {object} cell — extractCostFields output
+ * @param {object} cell - extractCostFields output
  * @returns {number|null}
  */
 function effectiveCredits(cell) {
@@ -60,11 +60,11 @@ function sumNumeric(arr) {
  *
  * Returns null on empty input, the single value for n=1. No special case
  * below n=3: the interpolation formula below already produces the correct
- * result for n=2 — the old special case returned the larger of 2 samples
+ * result for n=2: the old special case returned the larger of 2 samples
  * regardless of whether p50 or p95 was requested (OPEN-ISSUES #4 upstream).
  *
- * @param {number[]} vals — already-numeric, non-null
- * @param {number} p — 0..100
+ * @param {number[]} vals - already-numeric, non-null
+ * @param {number} p - 0..100
  */
 function percentile(vals, p) {
   if (!vals.length) return null;
@@ -107,7 +107,7 @@ function modeModel(cells, configuredModel) {
  * Aggregate a flat array of extracted cells + column metadata into the
  * three-level summary used by the side panel (totals / byColumn / byRow).
  *
- * @param {Array<object>} extractedCells — each item has { record_id, field_id,
+ * @param {Array<object>} extractedCells - each item has { record_id, field_id,
  *   ...extractCostFields output }
  * @param {Array<{field_id, field_name, type, model_configured?, action_key?,
  *   action_use_case?}>} columnMeta
@@ -169,7 +169,7 @@ export function aggregate(extractedCells, columnMeta) {
       total_successes += 1;
       if (c.record_id) successRowIds.add(c.record_id);
 
-      // Gross totals always include the cost — refunds are a separate line.
+      // Gross totals always include the cost; refunds are a separate line.
       total_cost_usd += e.costUsd;
       if (e.effCredits != null) total_credits += e.effCredits;
 
@@ -230,7 +230,7 @@ export function aggregate(extractedCells, columnMeta) {
       }
     }
 
-    // p50/p95 over ran cells with non-null cost (LLM dollars only — matches
+    // p50/p95 over ran cells with non-null cost (LLM dollars only; matches
     // the Python audit which percentiles on total_cost_usd).
     const costSamples = ranCells
       .map((e) => e.cell.total_cost_usd)
@@ -323,7 +323,7 @@ export function aggregate(extractedCells, columnMeta) {
     success_rows,
     cost_per_success_row,
     success_rate,
-    // Convenience: net (after refunds) — UI may surface either.
+    // Convenience: net (after refunds). The UI may surface either.
     net_cost_usd,
   };
 

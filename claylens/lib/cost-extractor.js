@@ -1,7 +1,7 @@
 // Extract cost + telemetry fields from a Clay cell.
 //
 // Same field semantics as clay_costs.extract_cost_fields() in Rex's Python
-// SDK (../../clay_costs.py) — this is the JS side of the same cost math,
+// SDK (../../clay_costs.py): this is the JS side of the same cost math,
 // extended with:
 //   - { ran, skipped, uncosted } boolean flags derived from the cell's status
 //   - per-actionKey credit lookup via provider-costs.js for action cells
@@ -11,14 +11,14 @@
 //   in_tok   = fullValue.totalInputTokens || fullValue.inputTokens || costDetails.inputTokens
 //   out_tok  = fullValue.totalOutputTokens || fullValue.outputTokens || costDetails.outputTokens
 //
-// Never silently zero an uncosted cell — set uncosted: true and leave
+// Never silently zero an uncosted cell; set uncosted: true and leave
 // total_cost_usd / credits as null.
 
 import { creditsForActionKey } from "./provider-costs.js";
 
 const LOG_PREFIX = "[claylens:cost-extractor]";
 
-// Status sets — keep in sync with waterfall_extractor.py:31-33
+// Status sets: keep in sync with CHARGED_STATUSES / SKIPPED_STATUSES in clay_costs.py
 export const CHARGED_STATUSES = new Set(["SUCCESS", "SUCCESS_NO_DATA"]);
 export const SKIPPED_STATUSES = new Set(["ERROR_RUN_CONDITION_NOT_MET"]);
 export const NEVER_STATUSES = new Set(["NO_STATUS"]);
@@ -62,7 +62,7 @@ function firstNonNull(...vals) {
 /**
  * Flatten a Clay cell into a row of cost / telemetry fields.
  *
- * Safe on unrun / errored / empty cells — missing fields come back as null.
+ * Safe on unrun / errored / empty cells; missing fields come back as null.
  *
  * @param {object|null|undefined} cell        a single value from record.cells[fieldId]
  * @param {string|null|undefined} fieldType   'action' | 'use-ai' | 'formula' | 'source' | 'text' | 'lookup-...'
@@ -88,10 +88,10 @@ export function extractCostFields(cell, fieldType, actionKey) {
 
   const fvD = isPlainObject(fv) ? fv : {};
 
-  // Cost field — fullValue first, then costDetails (cell_cost.py:44).
+  // Cost field: fullValue first, then costDetails (as in clay_costs.py).
   const costStr = firstNonNull(fvD.totalCostToAIProvider, cd.totalCostToAIProvider);
 
-  // Token fields — Claygent uses totalInputTokens/totalOutputTokens; plain
+  // Token fields: Claygent uses totalInputTokens/totalOutputTokens; plain
   // use-ai stores inputTokens/outputTokens at the top level of fullValue.
   const inTok = firstNonNull(fvD.totalInputTokens, fvD.inputTokens, cd.inputTokens);
   const outTok = firstNonNull(fvD.totalOutputTokens, fvD.outputTokens, cd.outputTokens);
@@ -108,7 +108,7 @@ export function extractCostFields(cell, fieldType, actionKey) {
 
   const totalCostUsd = moneyToFloat(costStr);
 
-  // Action-credit lookup — only for action cells with an actionKey, and only
+  // Action-credit lookup: only for action cells with an actionKey, and only
   // when the cell actually ran (status in CHARGED_STATUSES).
   let credits = null;
   if (fieldType === "action" && actionKey && ran) {
@@ -116,7 +116,7 @@ export function extractCostFields(cell, fieldType, actionKey) {
   }
 
   // uncosted = ran but neither LLM cost nor credit data is available.
-  // Never silently set total_cost_usd to 0 — leave it null and flag it.
+  // Never silently set total_cost_usd to 0; leave it null and flag it.
   const uncosted = ran && totalCostUsd == null && credits == null;
 
   return {
@@ -152,14 +152,14 @@ export function extractCostFields(cell, fieldType, actionKey) {
     lang_smith_trace_url: hv.langSmithTraceURL ?? null,
     mezmo_url: safeObj(ec.logInfo).mezmoUrl ?? null,
     full_value: fvRaw ?? null,
-    // Status-derived flags (extension over cell_cost.py)
+    // Status-derived flags
     ran,
     skipped,
     uncosted,
   };
 }
 
-// Mirror of cell_cost.py's COST_ROW_FIELDS — column order for tabular output.
+// COST_ROW_FIELDS: column order for tabular output.
 export const COST_ROW_FIELDS = Object.freeze([
   "status", "is_stale", "stale_reason",
   "run_id", "inputs_hash", "is_refunded",

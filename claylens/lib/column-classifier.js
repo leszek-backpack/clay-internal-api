@@ -1,6 +1,6 @@
 // Classify a Clay AI column by its likely use case + risk class.
 //
-// Heuristic, not authoritative — written into ClayLens output so reviewers can
+// Heuristic, not authoritative: written into ClayLens output so reviewers can
 // override manually.
 
 export const RISK_PENALTY = Object.freeze({
@@ -54,7 +54,7 @@ const _RESEARCH_RE = new RegExp(
  * useCase:   copy | classification | research | claygent | ai
  * riskClass: LOW  | MEDIUM          | HIGH
  *
- * Name-based copy match takes precedence over claygent useCase — some
+ * Name-based copy match takes precedence over claygent useCase; some
  * copywriting columns set useCase="claygent" as a config artifact but are pure
  * copy generation (no web research).
  *
@@ -66,7 +66,7 @@ export function classify(columnName, actionUseCase) {
   const uc = String(actionUseCase || "").trim().replace(/^"+|"+$/g, "").toLowerCase();
   const name = columnName || "";
 
-  // Copy match always wins — voice-fidelity risk is what matters regardless
+  // Copy match always wins: voice-fidelity risk is what matters regardless
   // of the underlying useCase config.
   if (_COPY_RE.test(name)) {
     return { useCase: "copy", riskClass: "HIGH" };

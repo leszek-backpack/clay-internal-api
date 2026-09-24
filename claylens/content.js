@@ -1,11 +1,11 @@
 /**
- * ClayLens — content script
+ * ClayLens: content script
  *
  * Runs on every app.clay.com page. Detects the active tableId/viewId/workspaceId
  * from window.location.href and forwards a tableContext message to the background
  * service worker so the side panel knows which table the user is looking at.
  *
- * Clay is a SPA — the URL changes via history.pushState/replaceState without a
+ * Clay is a SPA: the URL changes via history.pushState/replaceState without a
  * page reload. We patch both methods plus listen for popstate so we always
  * re-detect on navigation.
  */
@@ -16,7 +16,7 @@
   const LOG = '[claylens:content]';
 
   // ---------------------------------------------------------------------------
-  // URL parsing — same regexes as /tmp/claymate/content.js:45-57
+  // URL parsing
   // ---------------------------------------------------------------------------
   function getTableContext() {
     const url = window.location.href;
@@ -35,7 +35,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Send context to background. Wrapped in try/catch — extension may not be
+  // Send context to background. Wrapped in try/catch; extension may not be
   // listening yet (during install/reload), and we don't want to spam the page
   // console with uncaught errors.
   // ---------------------------------------------------------------------------
@@ -44,7 +44,7 @@
   function sendTableContext() {
     const ctx = getTableContext();
     const key = `${ctx.tableId}|${ctx.viewId}|${ctx.workspaceId}`;
-    if (key === lastSentKey) return; // dedupe — pushState fires a lot
+    if (key === lastSentKey) return; // dedupe: pushState fires a lot
     lastSentKey = key;
 
     try {
@@ -52,7 +52,7 @@
         // Touch chrome.runtime.lastError so Chrome stops complaining when the
         // background script isn't ready to respond.
         if (chrome.runtime.lastError) {
-          // swallow — extension context invalidated or no listener
+          // swallow: extension context invalidated or no listener
         }
       });
       console.log(LOG, 'sent tableContext', ctx);
@@ -62,7 +62,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // SPA navigation hook — patch history.pushState / replaceState to fire a
+  // SPA navigation hook: patch history.pushState / replaceState to fire a
   // custom event we can listen for. Same approach as most SPA-aware extensions.
   // ---------------------------------------------------------------------------
   const NAV_EVENT = 'claylens:locationchange';
@@ -84,7 +84,7 @@
   });
 
   window.addEventListener(NAV_EVENT, () => {
-    // Tiny debounce — Clay sometimes fires several pushStates in a row when
+    // Tiny debounce: Clay sometimes fires several pushStates in a row when
     // mounting a view.
     setTimeout(sendTableContext, 50);
   });
@@ -95,7 +95,7 @@
   // Mounts analytics.html in an iframe inside a fixed-position modal layered
   // above the Clay UI. The iframe URL carries the table/view/workspace IDs as
   // query params so analytics.js can render without round-tripping through
-  // chrome.storage.session — fixes the "Analyze does nothing" silent failure
+  // chrome.storage.session. This fixes the "Analyze does nothing" silent failure
   // that came from opening a new tab with no context.
   //
   // Closed by:
@@ -113,7 +113,7 @@
     if (document.getElementById(STYLE_ID)) return;
     const style = document.createElement('style');
     style.id = STYLE_ID;
-    // z-index 2147483647 is the 32-bit signed-int max — sits above Clay's own
+    // z-index 2147483647 is the 32-bit signed-int max, so it sits above Clay's own
     // modals. Animations are GPU-friendly (opacity + transform only).
     style.textContent = `
       #${OVERLAY_ID} {
@@ -193,7 +193,7 @@
 
   function showOverlay() {
     if (overlayEl) {
-      // Already mounted — just refocus the iframe so keyboard input lands
+      // Already mounted: just refocus the iframe so keyboard input lands
       // inside the dashboard rather than passing through to Clay.
       overlayEl.querySelector('iframe')?.focus();
       return;
