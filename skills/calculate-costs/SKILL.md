@@ -25,6 +25,9 @@ Any dollar figure that includes converted credits is an estimate (see below).
   (`uncosted` cells) before reporting a total. An uncosted cell means the cost
   data is missing. Do not count it as $0.
 
+For a whole workspace over a month (credits by table and integration, AI
+provider dollars by table, column and model), use `workspace-cost-audit`.
+
 ## How to run it
 
 ```python

@@ -18,10 +18,10 @@ This guide takes you from a fresh clone to your first real campaign table in Cla
 **Out of the box:**
 
 - **The SDK** (`clay_client.py`): create tables and columns, run columns, read records, export and import table schemas. AI columns are safer to change here than by hand: `update_column()` merges your change into the live settings, and `clone_column()` copies a working AI column and swaps only the prompt.
-- **Cost reports:** `clay.print_cost_report(table_id)` prints real spend per column and per row, in dollars and Clay credits, from the same cell data Clay bills from. Provider dollars are actual spend; the dollar value of Clay credits is an estimate at a fixed rate per credit. **ClayLens** (`claylens/`) shows the same numbers as a dashboard inside Clay.
+- **Cost reports:** `clay.print_cost_report(table_id)` prints real spend per column and per row, in dollars and Clay credits, from the same cell data Clay bills from. Provider dollars are actual spend; the dollar value of Clay credits is an estimate at a fixed rate per credit. **ClayLens** (`claylens/`) shows the same numbers as a dashboard inside Clay. For a whole workspace over a month, `python3 clay_workspace_costs.py --workspace <id>` reports Clay credits by table, integration and day, and AI provider dollars by table, column and model (`workspace-cost-audit`).
 - **Export:** `clay.export_tables([...], out_dir="./exports")` downloads several tables as CSV in one call.
 - **Browser capture:** `clay_browser.py` records Clay's API traffic while you click, so you can find the inputs of an action Rex does not document yet.
-- **Eight skills** in `skills/`: `build-clay`, `prompt-builder`, `campaign-contract`, `design-clay-table-json`, `import-clay-table`, `save-clay-schema`, `calculate-costs`, `export-tables`.
+- **Nine skills** in `skills/`: `build-clay`, `prompt-builder`, `campaign-contract`, `design-clay-table-json`, `import-clay-table`, `save-clay-schema`, `calculate-costs`, `workspace-cost-audit`, `export-tables`.
 
 **You bring:**
 
@@ -274,7 +274,7 @@ For a full production workbook (Companies, Find People plus a Claygent people se
 - **`Workspace <id> is not visible to this Clay session`.** The `workspaceId` is wrong, or the cookie belongs to a different Clay login.
 - **HTTP 400 when creating a Find People or Find Companies source.** The two need different settings (`hasEvaluatedInputs` among them). Use `create_find_companies_source()` and `create_find_people_source()`, never one body for both.
 - **AI cells stay queued forever.** Almost always an unknown or mistyped model id. Copy the id from a working column (section 3), or build the column with `clone_column()` from one that runs, then test one row.
-- **Spend you did not expect.** Check auto-run first. `create_table()` and the importer leave it off, but a workbook created in Clay's UI or with `auto_run=True` runs every paid column on every row as soon as the column is added. Find where the money went with `print_cost_report()` or ClayLens.
+- **Spend you did not expect.** Check auto-run first. `create_table()` and the importer leave it off, but a workbook created in Clay's UI or with `auto_run=True` runs every paid column on every row as soon as the column is added. Find where the money went with `print_cost_report()` or ClayLens. If you do not know which table it was, run `python3 clay_workspace_costs.py --workspace <id>` first: it lists the month's credits and AI provider dollars by table.
 - **An update wiped a column's model, schema or account.** Clay replaces a column's whole config on update. `update_column()` reads the live column and merges your change in; a raw `clay.patch()` or `update_column(..., replace=True)` does not. Rebuild the broken column with `clone_column()` from a working one.
 - **`REFUSED: search source ... has no limit in its query`.** Add `limit <n>` to the source's search query in the JSON and re-import. Without it, a trigger imports every match.
 - **`STOP: no row has a recorded cost yet`.** Run `one-row` first. `run` only projects from real cost.

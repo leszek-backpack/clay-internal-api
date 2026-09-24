@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.1 (2026-09-24)
+
+### New skill
+
+- **`workspace-cost-audit`**: what a whole Clay workspace spent in one UTC month. Clay credits come from Clay's daily credit series and are broken down by table, workbook, integration and day. AI provider dollars come from the cost stored on each Use AI cell that ran on your own key, by table, column and model, with refunded cells left out. The two are reported as separate totals.
+
+### New tool
+
+- `clay_workspace_costs.py`: the command-line audit behind the skill. `--workspace` is required and must be visible to your session. `--month` defaults to the current UTC month. `--full-scan` reads every table instead of only the tables touched in the month. It writes `report.json` plus `tables.csv`, `integrations.csv`, `daily.csv`, `ai_columns.csv` and `ai_models.csv` to `reports/` (now in `.gitignore`).
+- Read-only by construction: its HTTP session refuses every method except GET before anything reaches the network.
+- Consistency gates that fail closed: a duplicate or missing day in the credit series, a duplicate table or integration id, a failed record read, an AI table without an unfiltered view, credit attribution below `--min-coverage` (default 0.75), or totals that do not add up across accounts, models, workbooks, tables and integrations stop the run with an error code and write no report. `--allow-missing-days` accepts days Clay left out of the series only when the independent workspace report proves they were zero.
+- Reuses `clay_costs.extract_cost_fields()` for the fields it shares with `calculate-costs`, so one table's provider dollars match in both when all of its AI cells ran inside the audited month (`calculate-costs` covers all time).
+
+### Tests
+
+- `tests/test_workspace_costs_offline.py`: synthetic fixtures for the gates, the daily-series check, refunds, Clay-managed keys, strict pagination, the GET-only session, and a check that the CLI refuses to run without `--workspace`. Run with `python3 -m pytest -q tests`.
+
 ## v2.0 (2026-09-24)
 
 ### New skills

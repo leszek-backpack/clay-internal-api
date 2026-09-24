@@ -23,3 +23,6 @@ rex-config.json
 # Your own campaign briefs and run receipts (contain real workspace, workbook and account ids)
 runs/
 campaigns/
+
+# Workspace cost reports (contain your table names, account names and spend)
+reports/

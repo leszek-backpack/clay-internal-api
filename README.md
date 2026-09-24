@@ -12,6 +12,21 @@ Rex is named after a dog.
 
 ---
 
+## What's new in v2.1
+
+**See what the whole workspace spent.** The new [`workspace-cost-audit`](skills/workspace-cost-audit/SKILL.md) skill runs `clay_workspace_costs.py`, a read-only monthly audit of one Clay workspace:
+
+- **Clay credits** for the month, from Clay's daily credit series, broken down by table, workbook, integration and day.
+- **AI provider dollars** (what AI columns billed your own OpenAI, Anthropic or Gemini key) by table, column and model, from the cost Clay stores on each AI cell. Refunded cells are left out.
+- **Two separate totals.** Credits and provider dollars land on different bills, so the report never adds them.
+- **Gates that fail closed.** A missing or duplicate day, a duplicate id, an incomplete read or a breakdown that explains too little of the total stop the run with an error code, and no report is written.
+
+```bash
+python3 clay_workspace_costs.py --workspace <workspace id> --month 2026-09
+```
+
+It writes `report.json` and CSVs to `reports/`, which git ignores. It only reads: its HTTP session refuses every method except GET. For one table in detail, keep using `calculate-costs` or ClayLens.
+
 ## What's new in v2
 
 **Build a whole outbound workbook.** The new [`build-clay`](skills/build-clay/SKILL.md) skill teaches the agent to build or audit a complete outbound workbook with:
@@ -107,14 +122,15 @@ Authentication uses your browser session cookie. You do not need an API key.
 |------|-----------|
 | `clay_client.py` | Python SDK for Clay's internal REST API. Create tables, add columns, run enrichments, export and import schemas, calculate real cost, bulk-export. |
 | `clay_costs.py` | Per-cell cost and telemetry extraction and aggregation (provider-cost table, credit lookup). `print_cost_report()` runs on it. |
+| `clay_workspace_costs.py` | Read-only monthly cost audit of a whole workspace: Clay credits by table, integration and day, AI provider dollars by table, column and model, with consistency gates. Run it from the command line; see `skills/workspace-cost-audit`. |
 | `clay_flow.py` | Workbook-scoped Clay client used by the pipeline scripts: an explicit workspace, a write guard that refuses tables outside the approved workbook, and the source, view and import routes the importer needs. |
 | `clay_browser.py` | Playwright daemon that captures `api.clay.com` traffic in real time. Use it to find the input parameter names of undocumented action types. |
 | `action-registry.md` | Catalog of known Clay actions with exact keys, package IDs, inputs, outputs and gotchas |
 | `clay-api-reference.md` | API reference: endpoints, column schemas, action types |
 | `claylens/` | Companion Chrome extension. It runs the same cost math as `clay_costs.py` live in the browser, as a dashboard with charts for a Clay table. See [claylens/README.md](claylens/README.md). |
 | `GETTING_STARTED.md` | Setup, configuration and your first campaign build |
-| `skills/` | SKILL.md files that teach an AI agent how to use Rex: `build-clay`, `prompt-builder`, `campaign-contract`, `design-clay-table-json`, `import-clay-table`, `save-clay-schema`, `calculate-costs`, `export-tables` |
-| `tests/` | Offline tests for the client's safety defaults and the schema exporter (no Clay account needed) |
+| `skills/` | SKILL.md files that teach an AI agent how to use Rex: `build-clay`, `prompt-builder`, `campaign-contract`, `design-clay-table-json`, `import-clay-table`, `save-clay-schema`, `calculate-costs`, `workspace-cost-audit`, `export-tables` |
+| `tests/` | Offline tests for the client's safety defaults, the schema exporter and the workspace cost audit (no Clay account needed) |
 | `rex-config.example.json` | Template for `rex-config.json`: workspace, folder, auth accounts, models and budget for the pipeline scripts. |
 | `registry/` | Your approved table schemas, saved by `save-clay-schema` and read by `design-clay-table-json`. Starts empty. |
 | `COOKIE_SETUP.md` | Step-by-step guide to extract your session cookie from Chrome |
@@ -197,6 +213,13 @@ summary = clay.print_cost_report(table_id)
 ```
 
 For the live, in-browser version of the same cost math, see [claylens/](claylens/README.md).
+
+For a whole workspace over a month, use the command-line audit instead. See [skills/workspace-cost-audit](skills/workspace-cost-audit/SKILL.md).
+
+```bash
+python3 clay_workspace_costs.py --workspace <workspace id>              # current UTC month
+python3 clay_workspace_costs.py --workspace <workspace id> --month 2026-08
+```
 
 ### Bulk export
 
