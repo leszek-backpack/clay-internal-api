@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:light-dark(#202d28,#e2ebe5);background:light-dark(#fafcf8,#14201b)}
+body{margin:0;padding:22px}header{display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{font-weight:800;letter-spacing:-1px;font-size:23px}.brand span{font-size:12px;font-weight:500;letter-spacing:0;margin-left:10px;opacity:.55}h1{font-size:18px;font-weight:600;margin:26px 0 6px}p{opacity:.65;margin:0 0 20px}.table-wrap{overflow:auto;border:1px solid #71857544;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;padding:12px;background:#71857512;font-weight:600;white-space:nowrap}td{padding:12px;min-width:140px;max-width:350px;overflow-wrap:anywhere;border-top:1px solid #71857533;vertical-align:top}small{display:block;opacity:.5;margin-top:5px}button{font:inherit;padding:9px 13px;border:1px solid #71857555;border-radius:8px;background:transparent;color:inherit;cursor:pointer}footer{opacity:.5;font-size:11px;margin-top:18px}#empty{padding:28px 0;opacity:.7}
+</style></head><body>
+<header><div class="brand">rex<span>YOUR CLAY OPERATOR</span></div><button id="open" hidden>Open in Clay ↗</button></header>
+<h1 id="title">Your Clay table</h1><p id="caption">Create or open a table in the conversation to see it here.</p>
+<div id="empty">Connected work appears here as Rex reads it.</div><div class="table-wrap" id="wrap" hidden><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<footer>Live read from Clay · Rex preview</footer>
+<script>
+let data={};const el=id=>document.getElementById(id);
+function render(value){if(!value||!value.columns)return;data=value;el('title').textContent=value.name||'Clay table';
+const rows=value.rows||[],columns=value.columns;el('caption').textContent=value.totalRows!==undefined?`${rows.length} shown · ${value.totalRows} rows in this view`:`${columns.length} columns · ask Rex to read the rows`;
+el('head').replaceChildren();el('rows').replaceChildren();const tr=document.createElement('tr');
+columns.forEach(c=>{const th=document.createElement('th');th.textContent=c.name;tr.append(th)});el('head').append(tr);
+rows.forEach(row=>{const tr=document.createElement('tr');columns.forEach(col=>{const td=document.createElement('td'),cell=(row.cells||{})[col.id];const v=cell&&typeof cell==='object'&&'value'in cell?cell.value:cell;
+td.textContent=v===null||v===undefined?'—':typeof v==='object'?JSON.stringify(v):String(v);const status=cell?.metadata?.status;if(status){const s=document.createElement('small');s.textContent=status;td.append(s)}tr.append(td)});el('rows').append(tr)});
+el('wrap').hidden=!columns.length;el('empty').hidden=columns.length>0;el('open').hidden=!/^https:\/\/app\.clay\.com\//.test(value.url||'');}
+el('open').onclick=()=>{if(/^https:\/\/app\.clay\.com\//.test(data.url||''))window.openai?.openExternal({href:data.url})};
+window.addEventListener('openai:set_globals',event=>render(event.detail?.globals?.toolOutput));
+render(window.openai?.toolOutput);
+</script></body></html>

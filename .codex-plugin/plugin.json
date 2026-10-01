@@ -1,0 +1,31 @@
+{
+  "name": "rex",
+  "version": "0.1.0",
+  "description": "Your Clay operator: build tables, configure enrichment, run samples and inspect results from a conversation.",
+  "author": {
+    "name": "Lammel Advisory",
+    "url": "https://github.com/leszek-lammel-advisory"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Rex",
+    "shortDescription": "Build and operate your Clay tables.",
+    "longDescription": "Rex connects your local Clay account to ChatGPT Work and Codex. Create tables, configure AI and enrichment columns, run selected records and inspect the results and costs. Unofficial Clay integration. Local developer preview; public-directory release is not yet approved.",
+    "developerName": "Lammel Advisory",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Build a Clay table for this campaign.",
+      "Inspect this Clay table and fix the broken column.",
+      "Show the recorded cost of this Clay table."
+    ],
+    "brandColor": "#426D4F",
+    "websiteURL": "https://github.com/leszek-lammel-advisory/rex"
+  },
+  "mcpServers": "./.mcp.json",
+  "repository": "https://github.com/leszek-lammel-advisory/rex",
+  "license": "MIT"
+}

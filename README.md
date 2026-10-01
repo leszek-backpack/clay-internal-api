@@ -6,6 +6,10 @@ Rex lets [Claude Code](https://docs.anthropic.com/en/docs/claude-code), or any o
 
 Rex is named after a dog.
 
+**ChatGPT Work / Codex plugin preview:** Rex now exposes its Clay operations as
+MCP tools with a table preview. See [PLUGIN.md](PLUGIN.md) for local installation,
+verified boundaries and the remaining public-directory release work.
+
 ---
 
 **New here? Start with [GETTING_STARTED.md](GETTING_STARTED.md).** It takes you from a fresh clone to your first campaign table on about ten rows, and explains what Rex gives you out of the box and what you bring yourself.
