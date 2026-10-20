@@ -310,7 +310,7 @@ When you meet an action that is not in the registry, use `clay_browser.py` to di
 
 ## Authentication
 
-Clay authenticates with a `claysession` cookie that is set when you log in through the browser. The Python client reads this cookie from `clay-session.json` and sends it with every API request, the same way the browser does.
+Clay authenticates with a `__Host-claysession` cookie (two leading underscores) that is set when you log in through the browser. The Python client reads its value from the existing `claysession` key in `clay-session.json` and sends it as `__Host-claysession` over HTTPS to `api.clay.com`.
 
 See [COOKIE_SETUP.md](COOKIE_SETUP.md) for how to extract the cookie from Chrome DevTools.
 

@@ -22,8 +22,8 @@ Press **F12** (Windows/Linux) or **Cmd + Option + I** (Mac) to open Chrome DevTo
 
 1. Click the **Application** tab in DevTools
 2. In the left sidebar, expand **Storage**, then **Cookies**
-3. Click **`https://clay.com`** (or **`https://app.clay.com`**)
-4. In the cookie list, find the row named **`claysession`**
+3. Click **`https://api.clay.com`**. If it is not listed, use the Network method below.
+4. In the cookie list, find the row named **`__Host-claysession`** (two leading underscores)
 5. Copy the full value from the **Value** column
 
 **Option B: Network tab**
@@ -33,7 +33,7 @@ Press **F12** (Windows/Linux) or **Cmd + Option + I** (Mac) to open Chrome DevTo
 3. Click any request to `api.clay.com`
 4. Open the **Headers** tab and find **Request Headers**
 5. Find the `Cookie:` header
-6. Copy the `claysession=...` portion (everything from `claysession=` to the next `;`)
+6. Find `__Host-claysession=...` and copy only its value, after `=` and before the next `;`. Do not include the name or `=`.
 
 ---
 
@@ -48,6 +48,17 @@ In the same directory as `clay_client.py`, create a file called `clay-session.js
 ```
 
 The value typically starts with `s%3A` (URL-encoded `s:`).
+
+Keep the JSON key **`claysession`** as shown. Rex sends its value to Clay under the
+cookie name **`__Host-claysession`**. Existing session files remain compatible.
+
+The campaign, workspace-cost and plugin clients also accept this value through
+`CLAY_SESSION`; set only the value, without the cookie name.
+
+If an older Rex checkout returns **401 "You must be logged in"** even with a valid
+cookie, update Rex with `git pull` and restart any running Rex plugin server or
+browser helper. Older versions send the obsolete cookie name `claysession`.
+Renaming the JSON key alone does not fix that.
 
 ---
 

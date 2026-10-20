@@ -72,7 +72,14 @@ class ClayClient:
         session_file = os.path.join(os.path.dirname(__file__), "clay-session.json")
         with open(session_file) as f:
             data = json.load(f)
-        self.session.cookies.set("claysession", data["claysession"], domain=".clay.com")
+        self._set_session_cookie(data["claysession"])
+
+    def _set_session_cookie(self, value: str):
+        # Keep the existing JSON key; Clay changed the cookie's wire name.
+        self.session.cookies.set(
+            "__Host-claysession", value,
+            domain="api.clay.com", path="/", secure=True,
+        )
 
     def _default_workspace(self) -> int:
         res = self.get("/my-workspaces")

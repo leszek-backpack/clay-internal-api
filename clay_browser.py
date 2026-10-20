@@ -82,10 +82,10 @@ class ClayBrowserServer:
         # Inject session cookie
         cookie_value = self._load_cookie()
         self.context.add_cookies([{
-            "name": "claysession",
+            "name": "__Host-claysession",
             "value": cookie_value,
-            "domain": ".clay.com",
-            "path": "/",
+            # URL creates a host-only cookie, as required by __Host-.
+            "url": "https://api.clay.com/",
             "httpOnly": True,
             "secure": True,
             "sameSite": "Lax",

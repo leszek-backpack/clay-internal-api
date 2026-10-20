@@ -164,7 +164,7 @@ class ReadOnlyClayClient(ClayClient):
     def _load_cookies(self):
         env_session = os.environ.get("CLAY_SESSION", "").strip()
         if env_session:
-            self.session.cookies.set("claysession", env_session, domain=".clay.com")
+            self._set_session_cookie(env_session)
             return
         super()._load_cookies()
 

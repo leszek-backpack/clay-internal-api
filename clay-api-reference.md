@@ -13,7 +13,7 @@ from clay_client import ClayClient
 clay = ClayClient()  # reads clay-session.json, prints logged-in email + workspace
 ```
 
-**Auth:** Session cookie from Chrome DevTools → `app.clay.com` → Application → Cookies → `claysession`.
+**Auth:** Session cookie from Chrome DevTools → `app.clay.com` → Application → Cookies → `https://api.clay.com` → `__Host-claysession` (two leading underscores). Store only its value under the existing `claysession` JSON key:
 Paste value into `clay-session.json`:
 ```json
 {"claysession": "s%3A..."}

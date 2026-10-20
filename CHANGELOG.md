@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed (2026-10-20)
+
+- Clay authentication now sends `__Host-claysession` instead of the obsolete
+  `claysession` cookie name, fixing 401 "You must be logged in" responses with
+  valid session values. Covers the SDK, campaign client, workspace-cost audit,
+  plugin adapter and browser helper.
+- Existing `clay-session.json` files retain their `claysession` key, and
+  `CLAY_SESSION` still takes the raw cookie value. Updated setup instructions
+  explain the new browser cookie name and how to update older installations.
+
 ## v2.1 (2026-09-24)
 
 ### New skill

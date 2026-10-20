@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * Low-level wrapper around fetch() for Clay's /v3 API.
  *
- * - Sends `credentials: 'include'` so the browser's claysession cookie is sent.
+ * - Sends `credentials: 'include'` so the browser's __Host-claysession cookie is sent.
  * - Adds `X-Clay-Frontend-Version` header (Clay edge rejects requests without it).
  * - JSON-encodes body if it's a plain object.
  * - On non-2xx, parses the error body and throws Error(message).

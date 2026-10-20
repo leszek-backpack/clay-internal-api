@@ -60,7 +60,7 @@ class PluginClient(FlowClient):
             secret = json.loads(source.read_text()).get("claysession", "")
         if not isinstance(secret, str) or not secret.strip():
             raise RexError("The local Clay session is empty. Reconnect locally.")
-        self.session.cookies.set("claysession", secret, domain=".clay.com")
+        self._set_session_cookie(secret)
 
 
 @contextlib.contextmanager

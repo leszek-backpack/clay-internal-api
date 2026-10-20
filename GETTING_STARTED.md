@@ -43,7 +43,7 @@ This guide takes you from a fresh clone to your first real campaign table in Cla
    python -m playwright install chromium   # only for clay_browser.py
    ```
 
-2. **Save your session cookie.** Follow `COOKIE_SETUP.md`: copy the `claysession` cookie from Chrome DevTools into `clay-session.json` next to `clay_client.py`. The file is gitignored. The pipeline scripts also accept the cookie in the `CLAY_SESSION` environment variable; the SDK on its own reads only the file.
+2. **Save your session cookie.** Follow `COOKIE_SETUP.md`: copy the value of `__Host-claysession` from Chrome DevTools into the `claysession` JSON key in `clay-session.json` next to `clay_client.py`. The file is gitignored. The pipeline scripts also accept the cookie value in the `CLAY_SESSION` environment variable; the SDK on its own reads only the file.
 
 3. **Install the skills from inside the clone.** Run Claude Code from the `rex/` folder and link each skill into `.claude/skills/`:
 
