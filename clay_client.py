@@ -794,7 +794,8 @@ class ClayClient:
         })
 
     def create_find_companies_source(self, workbook_id: str, table_name: str,
-                                     inputs: dict, workbook_name: str = None) -> dict:
+                                     inputs: dict, workbook_name: str = None,
+                                     limit: int = None) -> dict:
         """
         Create a "Find Companies" (MixRank) source table in a workbook.
         Returns {"tableId", "viewId", "workbookId", "sourceId", ...}.
@@ -803,10 +804,21 @@ class ClayClient:
             {"sizes": ["200", "500"], "industries": ["Insurance"],
              "country_names": ["Germany"], "company_identifier": [],
              "exclude_entities_configuration": []}
+        Clay requires inputs.startFromCompanyType ("company_identifier" for a
+        filter search, "semantic_description" for a description search) and
+        returns HTTP 400 without it. The helper adds "company_identifier" when
+        inputs leave it out.
+        The search runs as soon as the source is created. limit (inputs.limit)
+        caps the rows one run adds; without it a run adds every match up to
+        your plan's per-source cap. Each later run adds up to limit new
+        companies, never rows the table already has.
         Source fields to extract afterwards: .name, .linkedin_url (not .url),
         .domain, .country, .size, .description, .industry, .location, .type
         See action-registry.md > Sources.
         """
+        inputs = {"startFromCompanyType": "company_identifier", **(inputs or {})}
+        if limit is not None:
+            inputs["limit"] = int(limit)
         return self._create_cpj_source("companies", workbook_id, table_name,
                                        inputs, workbook_name)
 

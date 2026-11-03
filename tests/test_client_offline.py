@@ -148,6 +148,98 @@ class CloneColumn(unittest.TestCase):
         self.assertEqual(body["typeSettings"]["authAccountId"], "aa_example")
 
 
+class FindCompaniesSource(unittest.TestCase):
+    def _inputs(self, clay):
+        calls = [c for c in clay.session.post.call_args_list
+                 if c.args[0].endswith("/sources/create-cpj-table")]
+        self.assertEqual(len(calls), 1)
+        return calls[0].kwargs["json"]["cpjConfig"]["typeSettings"]["inputs"]
+
+    def test_start_from_company_type_is_added(self):
+        clay = offline_client()
+        clay.create_find_companies_source("wb_example", "Companies", {"industries": ["Insurance"]})
+        inputs = self._inputs(clay)
+        self.assertEqual(inputs["startFromCompanyType"], "company_identifier")
+        self.assertEqual(inputs["industries"], ["Insurance"])
+        self.assertNotIn("limit", inputs)
+
+    def test_caller_start_type_and_limit_are_kept(self):
+        clay = offline_client()
+        clay.create_find_companies_source(
+            "wb_example", "Companies",
+            {"startFromCompanyType": "semantic_description"}, limit=25)
+        inputs = self._inputs(clay)
+        self.assertEqual(inputs["startFromCompanyType"], "semantic_description")
+        self.assertEqual(inputs["limit"], 25)
+
+
+def offline_flow_client(source_inputs, runs=None):
+    """A FlowClient on an approved workbook whose get/post/patch are recorded."""
+    import clay_flow
+    flow = clay_flow.FlowClient.__new__(clay_flow.FlowClient)
+    flow.workspace_id = 1
+    flow.approved_workbook_id = "wb_example"
+    source = {"id": "s_example", "sourceSubscriptions": [{"tableId": "t_example"}],
+              "typeSettings": {"actionKey": "find-lists-of-companies-with-mixrank-source",
+                               "inputs": copy.deepcopy(source_inputs)}}
+
+    def get(path, **kwargs):
+        if path == "/tables/t_example":
+            return {"table": {"id": "t_example", "workbookId": "wb_example"}}
+        if path == "/sources/s_example":
+            return copy.deepcopy(source)
+        if path.endswith("/sources/s_example/runs"):
+            return {"runs": copy.deepcopy(runs or [])}
+        raise AssertionError(f"unexpected GET {path}")
+
+    flow.get = mock.Mock(side_effect=get)
+    flow.post = mock.Mock(return_value={})
+    flow.patch = mock.Mock(return_value={})
+    return flow, clay_flow
+
+
+class TriggerSource(unittest.TestCase):
+    def test_page_size_becomes_inputs_limit_not_a_query_parameter(self):
+        flow, _ = offline_flow_client({"industries": ["Insurance"], "limit": 100})
+        flow.trigger_source("t_example", "s_example", page_size=3)
+        path, body = flow.patch.call_args.args
+        self.assertEqual(path, "/sources/s_example")
+        self.assertEqual(body["typeSettings"]["inputs"], {"industries": ["Insurance"], "limit": 3})
+        self.assertEqual(body["typeSettings"]["actionKey"],
+                         "find-lists-of-companies-with-mixrank-source")
+        trigger_path = flow.post.call_args.args[0]
+        self.assertEqual(trigger_path, "/workspaces/1/sources/sendTrigger/s_example")
+        self.assertNotIn("pageSize", trigger_path)
+
+    def test_no_page_size_leaves_the_source_alone(self):
+        flow, _ = offline_flow_client({"industries": ["Insurance"]})
+        flow.trigger_source("t_example", "s_example")
+        flow.patch.assert_not_called()
+        flow.post.assert_called_once()
+
+    def test_search_source_refuses_page_size(self):
+        flow, clay_flow = offline_flow_client({"dslQuery": {"limit": 10}})
+        with self.assertRaises(clay_flow.ClayFlowError):
+            flow.trigger_source("t_example", "s_example", page_size=3)
+        flow.patch.assert_not_called()
+        flow.post.assert_not_called()
+
+
+class WaitForSourceRun(unittest.TestCase):
+    def test_error_status_fails_with_clays_message(self):
+        flow, clay_flow = offline_flow_client({}, runs=[{
+            "status": "ERROR_INVALID_INPUT",
+            "statusMessage": "Your source has exceeded your plan's limit of 100"}])
+        with self.assertRaises(clay_flow.ClayFlowError) as caught:
+            flow.wait_for_source_run("s_example", timeout=5, poll=0)
+        self.assertIn("ERROR_INVALID_INPUT", str(caught.exception))
+        self.assertIn("plan's limit of 100", str(caught.exception))
+
+    def test_success_returns_the_run(self):
+        flow, _ = offline_flow_client({}, runs=[{"status": "SUCCESS", "numberOfRowsAdded": 3}])
+        self.assertEqual(flow.wait_for_source_run("s_example", timeout=5, poll=0)["numberOfRowsAdded"], 3)
+
+
 class Timeouts(unittest.TestCase):
     def test_every_request_gets_a_default_timeout(self):
         session = clay_client._TimeoutSession(timeout=7)

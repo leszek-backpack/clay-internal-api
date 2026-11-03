@@ -169,10 +169,13 @@ Creates a new table of companies matching filters (industry, size, country, type
 - **source fields:** `.name`, `.linkedin_url` (NOT `.url`), `.domain`, `.country`, `.size`, `.description`, `.industry`, `.location`, `.type`
 - **gotchas:**
   - `hasEvaluatedInputs` MUST be `True` (False = 400). The helper sets it.
+  - `inputs.startFromCompanyType` is required (missing = 400): `"company_identifier"` for a filter search, `"semantic_description"` for a description search. The helper adds `"company_identifier"` when you leave it out.
   - `cpjConfig.typeSettings` must be the full source object, not just `{inputs}`; top level needs `workspaceId` (string) and `workbookName`. The helper sets these.
   - Regular `POST /sources` returns 404 "Invalid subscriptions"
   - Requires a Clay plan with source subscriptions
-  - The search runs on creation. The table then holds only the source column: add formula extractors before using or exporting it.
+  - The search runs on creation, even with `disableTriggerOnCreate`. The table then holds only the source column: add formula extractors before using or exporting it.
+  - **Row limit:** `inputs.limit` (helper argument `limit=`) caps the rows one run adds. Without it the first run adds every match up to your plan's per-source cap. A later run adds up to `limit` new companies and never repeats rows already in the table. Clay rejects `?pageSize=` on `sendTrigger` with 400 "Pagination is not available"; `FlowClient.trigger_source(page_size=N)` writes `inputs.limit` instead.
+  - **Plan cap:** a source that has reached the plan's per-source cap (100 rows on the Backpack AI workspace) ends each run with status `ERROR_INVALID_INPUT` and "Your source has exceeded your plan's limit of 100". Create a new source for more rows.
   - `description_keywords` is a literal text match on the company description and narrows hard. For broad pools, start with `industries` + `country_names` + `sizes`.
 
 ```python
@@ -183,7 +186,7 @@ res = clay.create_find_companies_source(wb_id, "Companies - Insurance DE", input
     "country_names": ["Germany"],
     "company_identifier": [],
     "exclude_entities_configuration": [],
-})
+}, limit=50)   # first run adds at most 50 companies
 src = clay.get_source_field_id(res["tableId"])
 clay.create_formula_column(res["tableId"], "Company Name", f"{{{{{src}}}}}?.name", view_id=res["viewId"])
 clay.create_formula_column(res["tableId"], "Domain", f"{{{{{src}}}}}?.domain", view_id=res["viewId"])

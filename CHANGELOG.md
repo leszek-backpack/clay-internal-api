@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Fixed (2026-11-03)
+
+- `create_find_companies_source()` adds the now-required
+  `inputs.startFromCompanyType` (`"company_identifier"`) when the caller leaves
+  it out. Without it Clay returns HTTP 400. A new `limit=` argument caps the
+  rows the creation run adds.
+- `FlowClient.trigger_source(page_size=N)` no longer sends `?pageSize=`, which
+  Clay now rejects with 400 "Pagination is not available". It writes
+  `inputs.limit` on the source and triggers without query parameters. The
+  importer's `--limit` works again for Find Companies and Find People sources.
+- `FlowClient.wait_for_source_run()` fails at once on any `ERROR_*` status with
+  Clay's message (for example the plan's per-source row cap) instead of
+  waiting for the timeout.
+- Verified live on 3 Nov 2026: create with `limit=4` added 4 companies, a
+  rerun with `page_size=3` added 3 new ones, a Find People source behaved the
+  same, and a capped source failed in 0.2 s with Clay's message. Offline tests
+  in `tests/test_client_offline.py`.
+
 ### Fixed (2026-10-20)
 
 - Clay authentication now sends `__Host-claysession` instead of the obsolete

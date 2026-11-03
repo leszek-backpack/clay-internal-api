@@ -252,10 +252,24 @@ class FlowClient(ClayClient):
         return self.patch(f"/sources/{source_id}", updates)
 
     def trigger_source(self, table_id: str, source_id: str, page_size: int | None = None) -> dict:
+        """Start one source run. page_size caps the rows this run adds.
+
+        Clay refuses ?pageSize= on the trigger ("Pagination is not available for
+        source ..."), so the cap is written to the source's inputs.limit first.
+        A run with a limit adds that many new rows, never rows the table already
+        has. Search (DSL) sources take their limit inside the query instead.
+        """
         self._guard_write(table_id)
-        self._source_feeds(source_id, table_id)
-        suffix = f"?pageSize={int(page_size)}" if page_size else ""
-        return self.post(f"/workspaces/{self.workspace_id}/sources/sendTrigger/{source_id}{suffix}", {})
+        source = self._source_feeds(source_id, table_id)
+        if page_size:
+            type_settings = copy.deepcopy(source.get("typeSettings") or {})
+            inputs = type_settings.setdefault("inputs", {})
+            if "dslQuery" in inputs:
+                raise ClayFlowError(
+                    f"REFUSED: search source {source_id} takes its limit inside the query, not page_size")
+            inputs["limit"] = int(page_size)
+            self.patch(f"/sources/{source_id}", {"typeSettings": type_settings})
+        return self.post(f"/workspaces/{self.workspace_id}/sources/sendTrigger/{source_id}", {})
 
     def get_source_runs(self, source_id: str) -> dict:
         return self.get(f"/workspaces/{self.workspace_id}/sources/{source_id}/runs")
@@ -267,10 +281,14 @@ class FlowClient(ClayClient):
             runs = payload.get("runs", []) if isinstance(payload, dict) else []
             if runs:
                 latest = runs[0]
-                if latest.get("status") == "SUCCESS":
+                status = str(latest.get("status") or "")
+                if status == "SUCCESS":
                     return latest
-                if latest.get("status") in {"ERROR", "FAILED", "CANCELLED"}:
-                    raise ClayFlowError(f"SOURCE_RUN_FAILED: {source_id} {latest}")
+                # Clay reports failures as ERROR_* too, e.g. ERROR_INVALID_INPUT
+                # when a source has hit the plan's per-source row cap.
+                if status.startswith("ERROR") or status in {"FAILED", "CANCELLED"}:
+                    raise ClayFlowError(
+                        f"SOURCE_RUN_FAILED: {source_id} {status}: {latest.get('statusMessage')}")
             time.sleep(poll)
         raise ClayFlowError(f"SOURCE_RUN_TIMEOUT: {source_id}")
 

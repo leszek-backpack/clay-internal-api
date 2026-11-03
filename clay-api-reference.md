@@ -1182,7 +1182,9 @@ clay.patch(f"/tables/{tid}/fields/{fid}", {
 | Enrich Company `ERROR_INVALID_INPUT` | Company name used instead of LinkedIn URL | Use LinkedIn company URL as `company_identifier` input |
 | `mappedResultPath` formula returns empty | Missing `mappedResultPath` array for nested data | Add `"mappedResultPath": ["experience", "0", "url"]` to typeSettings |
 | `POST /sources` returns "Invalid subscriptions" | Wrong endpoint for people/company sources | Use `POST /sources/create-cpj-table` instead |
-| `create-cpj-table` returns 400 | Find People and Find Companies bodies mixed up (`hasEvaluatedInputs`), or partial `typeSettings` | Use `create_find_companies_source()` / `create_find_people_source()` |
+| `create-cpj-table` returns 400 | Find People and Find Companies bodies mixed up (`hasEvaluatedInputs`), partial `typeSettings`, or Find Companies without `inputs.startFromCompanyType` | Use `create_find_companies_source()` / `create_find_people_source()` |
+| `sendTrigger` returns 400 "Pagination is not available for source" | `?pageSize=` on the trigger URL | Set `inputs.limit` on the source, then trigger without query parameters (`FlowClient.trigger_source(page_size=N)` does this) |
+| Source run ends `ERROR_INVALID_INPUT`, "exceeded your plan's limit of 100" | The source has reached the plan's per-source row cap | Create a new source; reruns of this one add nothing |
 | Find People returns random people worldwide | Company filter inputs incomplete | Set `company_table_id`, `company_table_view_id`, `company_table_field_id` (Domain column) and a non-empty `company_identifier` list |
 | Find People returns people from other branches or countries of the same brand | The companies share the brand's domain, and this source filters by domain | Scope by company LinkedIn URL with the DSL people search in `skills/design-clay-table-json` |
 | AI column cells stay queued forever, no error | Unknown or typo'd `model` id, missing `useCase`, or hand-built schema | Copy the model id from a working column; build with `clone_column()`; test one record |
@@ -1300,6 +1302,20 @@ What differs between them:
 | `idPath` / `recordsPath` | `linkedin_company_id` / `companies` | `profile_id` / `people` |
 | LinkedIn URL on the source | `.linkedin_url` (not `.url`) | `.url` (not `.linkedin_url`) |
 | Other source fields | `.name`, `.domain`, `.country`, `.size`, `.description`, `.industry`, `.location`, `.type` | `.first_name`, `.last_name`, `.name`, `.latest_experience_title`, `.location_name`, `.domain` |
+| Required start input | `startFromCompanyType`: `"company_identifier"` (filters) or `"semantic_description"`; missing = 400 | `start_from_method` |
+
+Row limits and reruns (both sources, verified 3 Nov 2026):
+- The search runs as soon as the source is created, even with
+  `disableTriggerOnCreate: True`.
+- `inputs.limit` caps the rows one run adds. Without it a run adds every
+  match up to the plan's per-source cap.
+- A rerun (`POST /workspaces/{ws}/sources/sendTrigger/{source_id}`, body `{}`)
+  adds up to `limit` new rows and never repeats rows the table already has.
+- `?pageSize=` on `sendTrigger` returns 400 "Pagination is not available for
+  source". Change `inputs.limit` with `PATCH /sources/{source_id}` instead.
+- At the plan's per-source cap (100 rows on the Backpack AI workspace) each
+  run ends with status `ERROR_INVALID_INPUT` and "Your source has exceeded
+  your plan's limit of 100". Only a new source adds more rows.
 
 Shared requirements (both sources):
 - `cpjConfig.typeSettings` must be the **full source object**, not just
